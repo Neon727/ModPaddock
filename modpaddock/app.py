@@ -4,6 +4,7 @@ import json
 import os
 import queue
 import re
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -14,6 +15,18 @@ from beamng_api import BeamNGClient, BeamNGError, Mod
 
 MANIFEST_NAME = "modpaddock.json"
 T = TypeVar("T")
+
+
+def resource_path(relative_path: str) -> str:
+    """ Get absolute path to resource, works for dev, PyPI, and PyInstaller """
+    try:
+        # PyInstaller creates a temp folder and stores path in _MEIPASS
+        base_path = sys._MEIPASS
+    except Exception:
+        # Normal Python / PyPI environment
+        base_path = os.path.dirname(os.path.abspath(__file__))
+
+    return os.path.join(base_path, relative_path)
 
 
 def suggested_mods_directory() -> Path | None:
@@ -48,14 +61,11 @@ def suggested_mods_directory() -> Path | None:
         for version_dir in version_dirs:
             version = tuple(int(part) for part in version_dir.name.split("."))
             mods_dir = version_dir / "mods"
-            # Prefer an existing mods directory, but allow a valid user-data
-            # version directory where the mods folder has not been created yet.
             detected.append((version, mods_dir))
 
     if not detected:
         return None
 
-    # Numeric tuples ensure 0.10 is newer than 0.9.
     return max(detected, key=lambda item: item[0])[1]
 
 
@@ -90,7 +100,6 @@ def remove_previous_archive(directory: Path, old_file: object, new_filename: str
     if not previous_path.is_absolute():
         previous_path = directory / previous_path
 
-    # Do not follow symlinks: a link inside the mods folder could point elsewhere.
     if previous_path.is_symlink():
         return
 
@@ -112,6 +121,15 @@ class ModPaddockApp:
         self.root.geometry("1000x700")
         self.root.minsize(780, 560)
         self.root.configure(bg="#11151c")
+
+        # Load Window Icon
+        try:
+            # Assumes logo.png is inside an 'assets' folder
+            icon_path = resource_path(os.path.join("assets", "modpaddock.png"))
+            icon = tk.PhotoImage(file=icon_path)
+            self.root.iconphoto(True, icon)
+        except Exception as e:
+            print(f"Could not load window icon: {e}")
 
         suggested_directory = suggested_mods_directory()
         self.mods_dir = tk.StringVar(value=str(suggested_directory) if suggested_directory else "")
