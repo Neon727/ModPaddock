@@ -7,11 +7,13 @@ import re
 import sys
 import threading
 import tkinter as tk
+import webbrowser
+import zipfile
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog
 import ttkbootstrap as ttk
 from ttkbootstrap.constants import *
-from typing import Callable, TypeVar
+from typing import Callable, TypeVar, Any
 
 from beamng_api import BeamNGClient, BeamNGError, Mod
 
@@ -20,14 +22,12 @@ SETTINGS_DIR = Path.home() / ".modpaddock"
 SETTINGS_FILE = SETTINGS_DIR / "config.json"
 T = TypeVar("T")
 
-
 def resource_path(relative_path: str) -> str:
     try:
         base_path = sys._MEIPASS
     except Exception:
         base_path = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base_path, relative_path)
-
 
 def load_settings() -> dict:
     if SETTINGS_FILE.exists():
@@ -37,11 +37,9 @@ def load_settings() -> dict:
             pass
     return {"api_key": ""}
 
-
 def save_settings(settings: dict):
     SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
     SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-
 
 def suggested_mods_directory() -> Path | None:
     home = Path.home()
@@ -53,11 +51,7 @@ def suggested_mods_directory() -> Path | None:
         user_profile = Path(os.getenv("USERPROFILE", str(home)))
         bases.append(user_profile / "Documents" / "BeamNG.drive")
     else:
-        bases.extend([
-            home / ".local" / "share" / "BeamNG.drive",
-            home / "Documents" / "BeamNG.drive",
-            home / ".beamng" / "BeamNG.drive",
-        ])
+        bases.extend([home / ".local" / "share" / "BeamNG.drive", home / "Documents" / "BeamNG.drive"])
     version_pattern = re.compile(r"^\d+(?:\.\d+)+$")
     detected: list[tuple[tuple[int, ...], Path]] = []
     for base in bases:
@@ -72,7 +66,6 @@ def suggested_mods_directory() -> Path | None:
         return None
     return max(detected, key=lambda item: item[0])[1]
 
-
 def read_manifest(directory: Path) -> dict[str, dict]:
     path = directory / MANIFEST_NAME
     mods = {}
@@ -86,7 +79,6 @@ def read_manifest(directory: Path) -> dict[str, dict]:
             pass
     return mods
 
-
 def write_manifest(directory: Path, mods: dict[str, dict]) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / MANIFEST_NAME
@@ -95,7 +87,6 @@ def write_manifest(directory: Path, mods: dict[str, dict]) -> None:
         for mod_id, data in mods.items():
             f.write(json.dumps(data) + "\n")
     temporary.replace(target)
-
 
 def remove_previous_archive(directory: Path, old_file: str, new_filename: str) -> None:
     if not isinstance(old_file, str) or not old_file.strip():
@@ -114,13 +105,32 @@ def remove_previous_archive(directory: Path, old_file: str, new_filename: str) -
     except ValueError:
         pass
 
+# Helper to extract ID from zip filename or info.json inside the zip
+def extract_mod_id(zip_path: Path) -> int | None:
+    # Try filename first
+    match = re.search(r"[_-](\d{4,7})\.zip$", zip_path.name)
+    if match:
+        return int(match.group(1))
+    
+    # Fallback to info.json inside the zip
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            for member in zf.namelist():
+                if member.lower().endswith("info.json"):
+                    data = json.loads(zf.read(member).decode("utf-8", errors="ignore"))
+                    raw_id = data.get("mod_id") or data.get("resource_id") or data.get("id")
+                    if raw_id and str(raw_id).isdigit():
+                        return int(raw_id)
+    except Exception:
+        pass
+    return None
 
 class ModPaddockApp:
     def __init__(self, root: ttk.Window):
         self.root = root
         self.root.title("ModPaddock | BeamNG Mod Manager")
-        self.root.geometry("1050x750")
-        self.root.minsize(850, 600)
+        self.root.geometry("1100x750")
+        self.root.minsize(900, 600)
 
         try:
             icon = tk.PhotoImage(file=resource_path(os.path.join("assets", "modpaddock.png")))
@@ -207,9 +217,9 @@ class ModPaddockApp:
         body.add(details_frame, weight=2)
 
         self.results = ttk.Treeview(results_frame, columns=("author", "downloads"), show="tree headings", selectmode="browse", bootstyle="dark")
-        self.results.heading("#0", text="Mod")
-        self.results.heading("author", text="Author")
-        self.results.heading("downloads", text="Downloads")
+        self.results.heading("#0", text="Mod", command=lambda: self._sort_column("#0", False))
+        self.results.heading("author", text="Author", command=lambda: self._sort_column("author", False))
+        self.results.heading("downloads", text="Downloads", command=lambda: self._sort_column("downloads", True))
         self.results.column("#0", width=230)
         self.results.column("author", width=125)
         self.results.column("downloads", width=100, anchor="e")
@@ -221,18 +231,25 @@ class ModPaddockApp:
         self.results.bind("<<TreeviewSelect>>", self._select_result)
 
         ttk.Label(details_frame, text="MOD DETAILS", font=("Segoe UI", 8, "bold"), bootstyle="secondary").pack(anchor="w", pady=(0, 9))
-        self.detail_title = ttk.Label(details_frame, text="Choose a mod", font=("Segoe UI", 18, "bold"), wraplength=300)
+        self.detail_title = ttk.Label(details_frame, text="Choose a mod", font=("Segoe UI", 18, "bold"), wraplength=350)
         self.detail_title.pack(anchor="w", pady=(0, 10))
-        self.detail_text = ttk.Label(details_frame, text="Search the index, then select a result to see its details.", wraplength=300, justify="left", bootstyle="secondary")
+        self.detail_text = ttk.Label(details_frame, text="Search the index, then select a result to see its details.", wraplength=350, justify="left", bootstyle="secondary")
         self.detail_text.pack(anchor="w", fill="x")
-        self.install_button = ttk.Button(details_frame, text="Install mod", bootstyle="warning", command=self._install_selected, state="disabled")
-        self.install_button.pack(anchor="w", pady=(18, 0))
+        
+        btn_frame = ttk.Frame(details_frame)
+        btn_frame.pack(anchor="w", pady=(18, 0))
+        self.install_button = ttk.Button(btn_frame, text="Install mod", bootstyle="warning", command=self._install_selected, state="disabled")
+        self.install_button.pack(side="left", padx=(0, 8))
+        self.preview_button = ttk.Button(btn_frame, text="View Thumbnail", bootstyle="secondary", command=self._open_preview, state="disabled")
+        self.preview_button.pack(side="left")
 
     def _build_library_tab(self) -> None:
         actions = ttk.Frame(self.library_tab)
         actions.pack(fill="x", pady=(0, 12))
         ttk.Button(actions, text="Check for updates", bootstyle="secondary", command=self._check_updates).pack(side="left")
         ttk.Button(actions, text="Update all", bootstyle="warning", command=self._update_all).pack(side="left", padx=(8, 0))
+        ttk.Button(actions, text="Import Local Mods", bootstyle="success", command=self._import_local_mods).pack(side="left", padx=(8, 0))
+        
         ttk.Button(actions, text="Enable / Disable", bootstyle="secondary", command=self._toggle_selected).pack(side="right")
         ttk.Button(actions, text="Set Group", bootstyle="secondary", command=self._set_group).pack(side="right", padx=(0, 8))
         
@@ -261,14 +278,28 @@ class ModPaddockApp:
     def _build_settings_tab(self) -> None:
         frame = ttk.Frame(self.settings_tab, bootstyle="dark")
         frame.pack(fill="x", padx=20, pady=20, ipadx=15, ipady=15)
-        
         ttk.Label(frame, text="API KEY", font=("Segoe UI", 8, "bold"), bootstyle="secondary").pack(anchor="w", pady=(0, 5))
         ttk.Label(frame, text="Get a free key from beamng-api.neondoesstuff.com/keys to unlock 120 requests/minute.", bootstyle="secondary").pack(anchor="w", pady=(0, 10))
-        
-        entry = ttk.Entry(frame, textvariable=self.api_key_var, width=60)
-        entry.pack(anchor="w", pady=(0, 15), ipady=4)
-        
+        ttk.Entry(frame, textvariable=self.api_key_var, width=60).pack(anchor="w", pady=(0, 15), ipady=4)
         ttk.Button(frame, text="Save Settings", bootstyle="success", command=self._save_settings).pack(anchor="w")
+
+    def _sort_column(self, col, reverse):
+        l = [(self.results.set(k, col), k) for k in self.results.get_children('')]
+        # Handle numeric sorting for downloads
+        if col == "downloads":
+            l.sort(key=lambda t: int(t[0].replace(",", "")), reverse=reverse)
+        else:
+            l.sort(reverse=reverse)
+        for index, (val, k) in enumerate(l):
+            self.results.move(k, '', index)
+        self.results.heading(col, command=lambda: self._sort_column(col, not reverse))
+
+    def _open_preview(self):
+        selection = self.results.selection()
+        if selection:
+            mod = self._search_results.get(selection[0])
+            if mod and mod.image_url:
+                webbrowser.open(mod.image_url)
 
     def _save_settings(self):
         self.settings["api_key"] = self.api_key_var.get().strip()
@@ -294,8 +325,7 @@ class ModPaddockApp:
         return BeamNGClient(api_key=self.settings.get("api_key") or None)
 
     def _run(self, task: Callable[[], T], on_success: Callable[[T], None], label: str) -> None:
-        if self._busy:
-            return
+        if self._busy: return
         self._busy = True
         self.status.set(label)
         self.install_button.configure(state="disabled")
@@ -315,14 +345,12 @@ class ModPaddockApp:
         self.install_button.configure(state="normal" if selected else "disabled")
         if error is not None:
             self.status.set("Action failed.")
-            title = "Search failed" if isinstance(error, BeamNGError) else "ModPaddock"
-            messagebox.showerror(title, str(error), parent=self.root)
+            messagebox.showerror("Error", str(error), parent=self.root)
             return
         try:
             callback(value)
         except Exception as exc:
-            self.status.set("Could not display the result.")
-            messagebox.showerror("ModPaddock", str(exc), parent=self.root)
+            messagebox.showerror("Error", str(exc), parent=self.root)
 
     def _drain_queue(self) -> None:
         try:
@@ -336,7 +364,6 @@ class ModPaddockApp:
     def _search(self) -> None:
         query = self.query.get().strip()
         if not query or query == "Search for a mod...":
-            messagebox.showinfo("Search", "Enter a mod name or keyword first.", parent=self.root)
             return
 
         def task() -> list[Mod]:
@@ -357,24 +384,24 @@ class ModPaddockApp:
         self.detail_text.configure(text=f"Found {len(mods)} result(s). Select one to view details.")
         self.status.set(f"Found {len(mods)} mod(s).")
         self.install_button.configure(state="disabled")
+        self.preview_button.configure(state="disabled")
 
     def _select_result(self, _event=None) -> None:
         selection = self.results.selection()
         if not selection:
             self.install_button.configure(state="disabled")
+            self.preview_button.configure(state="disabled")
             return
         mod = self._search_results.get(selection[0])
-        if not mod:
-            return
+        if not mod: return
             
         self.detail_title.configure(text=mod.title)
+        self.preview_button.configure(state="normal")
         
-        # If details are already loaded, show them immediately
         if mod.details:
             self._display_details(mod)
             return
             
-        # Otherwise, fetch them in the background
         self.detail_text.configure(text="⏳ Fetching details...")
         self.install_button.configure(state="disabled")
         
@@ -386,7 +413,7 @@ class ModPaddockApp:
             self._search_results[selection[0]] = full_mod
             self._display_details(full_mod)
             
-        self._run(task, done, f"Fetching details for {mod.title}...")
+        self._run(task, done, f"Fetching details...")
 
     def _display_details(self, mod: Mod):
         details = mod.details
@@ -398,15 +425,61 @@ class ModPaddockApp:
         ))
         self.install_button.configure(state="normal" if not self._busy else "disabled")
 
+    def _import_local_mods(self) -> None:
+        try:
+            directory = self._directory()
+            if not directory.exists(): return
+        except ValueError:
+            return
+
+        zip_files = list(directory.glob("*.zip"))
+        if not zip_files:
+            messagebox.showinfo("Import", "No .zip files found in the folder.", parent=self.root)
+            return
+
+        self.status.set(f"Scanning {len(zip_files)} local mods...")
+
+        def task():
+            current_manifest = read_manifest(directory)
+            added = 0
+            with self._get_client() as client:
+                for zip_path in zip_files:
+                    mod_id = extract_mod_id(zip_path)
+                    if not mod_id or str(mod_id) in current_manifest:
+                        continue
+                    try:
+                        # Fetch metadata from API
+                        mod = client.get_mod(mod_id)
+                        current_manifest[str(mod_id)] = {
+                            "id": mod.id,
+                            "title": mod.title,
+                            "author": mod.author,
+                            "category": mod.category,
+                            "version": mod.details.current_version_name if mod.details else None,
+                            "file": zip_path.name,
+                            "group": "Imported",
+                            "enabled": True
+                        }
+                        added += 1
+                    except Exception:
+                        pass # Skip unknown mods
+            write_manifest(directory, current_manifest)
+            return added
+
+        def done(added_count):
+            self._refresh_library()
+            self.status.set(f"Import complete. Added {added_count} new mods.")
+            messagebox.showinfo("Import Complete", f"Successfully imported {added_count} mods from your folder.", parent=self.root)
+
+        self._run(task, done, "Scanning local mods...")
+
     def _install_selected(self) -> None:
         selection = self.results.selection()
-        if not selection:
-            return
+        if not selection: return
         mod = self._search_results[selection[0]]
         try:
             directory = self._directory()
-        except ValueError as exc:
-            messagebox.showerror("Choose a folder", str(exc), parent=self.root)
+        except ValueError:
             return
 
         def task():
@@ -432,7 +505,6 @@ class ModPaddockApp:
             write_manifest(directory, mods)
             self._refresh_library()
             self.status.set(f"Installed {current.title}.")
-            messagebox.showinfo("Mod installed", f"{current.title} was downloaded to:\n{path}", parent=self.root)
 
         self._run(task, done, f"Installing {mod.title}…")
 
@@ -505,7 +577,7 @@ class ModPaddockApp:
             entry = mods.get(mod_id)
             if not entry: return
             
-            group = simpledialog.askstring("Set Group", "Enter group name (e.g., Cars, Maps, Disabled):", initialvalue=entry.get("group", "Default"), parent=self.root)
+            group = simpledialog.askstring("Set Group", "Enter group name:", initialvalue=entry.get("group", "Default"), parent=self.root)
             if group:
                 entry["group"] = group.strip()
                 mods[mod_id] = entry
@@ -513,17 +585,16 @@ class ModPaddockApp:
                 self._refresh_library()
                 
         except Exception as e:
-            messagebox.showerror("Error", f"Could not set group: {e}", parent=self.root)
+            pass
 
     def _check_updates(self) -> None:
         try:
             directory = self._directory()
-        except ValueError as exc:
-            messagebox.showerror("Choose a folder", str(exc), parent=self.root)
+        except ValueError:
             return
         mods = read_manifest(directory)
         if not mods:
-            self.status.set("Your library is empty — install a mod from Discover first.")
+            self.status.set("Your library is empty.")
             return
         local = {int(mod_id): entry.get("version") or "0.0.0" for mod_id, entry in mods.items()}
 
@@ -540,7 +611,7 @@ class ModPaddockApp:
             self._refresh_library()
             self.status.set(f"Update check complete — {len(outdated_ids)} update(s) available.")
 
-        self._run(task, done, "Checking your library for updates…")
+        self._run(task, done, "Checking for updates…")
 
     def _update_selected(self) -> None:
         selection = self.library.selection()
@@ -550,15 +621,13 @@ class ModPaddockApp:
     def _update_all(self) -> None:
         available = [value for value in self._updates.values() if isinstance(value, Mod)]
         if not available:
-            messagebox.showinfo("No updates", "Check for updates first, or your installed mods are up to date.", parent=self.root)
             return
         self._download_updates(available)
 
     def _download_updates(self, updates: list[Mod]) -> None:
         try:
             directory = self._directory()
-        except ValueError as exc:
-            messagebox.showerror("Choose a folder", str(exc), parent=self.root)
+        except ValueError:
             return
 
         def task():
@@ -591,19 +660,16 @@ class ModPaddockApp:
             write_manifest(directory, mods)
             self._refresh_library()
             self.status.set(f"Updated {len(downloaded)} mod(s).")
-            messagebox.showinfo("Updates complete", f"Downloaded {len(downloaded)} update(s).", parent=self.root)
 
-        self._run(task, done, f"Downloading {len(updates)} update(s)…")
+        self._run(task, done, f"Downloading updates…")
 
     def _close(self) -> None:
         self.root.destroy()
-
 
 def main() -> None:
     root = ttk.Window(themename="darkly")
     ModPaddockApp(root)
     root.mainloop()
-
 
 if __name__ == "__main__":
     main()
