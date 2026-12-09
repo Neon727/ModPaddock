@@ -71,8 +71,7 @@ jobs:
           python -m pip install pyinstaller
 
       - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name ModPaddock modpaddock/app.py
-
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ModPaddock --icon="modpaddock/assets/modpaddock.ico" --add-data "modpaddock/assets:assets" modpaddock/app.py
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
         with:
