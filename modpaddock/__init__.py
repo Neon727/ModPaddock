@@ -1,0 +1,1 @@
+"""ModPaddock desktop application."""
