@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Neon727/ModPaddock/main/assets/modpaddock.svg" alt="ModPaddock logo" width="160">
+  <img src="https://raw.githubusercontent.com/Neon727/ModPaddock/main/modpaddock/assets/modpaddock.svg" alt="ModPaddock logo" width="160">
 </p>
 
 <h1 align="center">ModPaddock</h1>
