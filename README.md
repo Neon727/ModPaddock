@@ -1,6 +1,17 @@
-# ModPaddock
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Neon727/ModPaddock/main/assets/modpaddock.svg" alt="ModPaddock logo" width="160">
+</p>
 
-**ModPaddock** is a desktop GUI for discovering and managing BeamNG mods. It uses the BeamNG Python SDK for mod search, metadata, downloads, and update checks.
+<h1 align="center">ModPaddock</h1>
+
+<p align="center">
+  A desktop GUI for discovering and managing BeamNG mods.<br>
+  Powered by the <a href="LINK-TO-API-REPO">API-NAME</a> Python SDK.
+</p>
+
+---
+
+ModPaddock uses the BeamNG Python SDK for mod search, metadata, downloads, and update checks.
 
 ## Features
 
@@ -26,4 +37,15 @@ $env:BEAMNG_API_KEY = "your-api-key"
 modpaddock
 ```
 
+## First launch
+
 On first launch, ModPaddock suggests the usual BeamNG user mods folder. Use **Browse…** to select the correct folder for your installation before downloading. The app stores its library manifest in that folder as `modpaddock.json`.
+
+## Related projects
+
+- [BeamNG Mod Index API](https://github.com/Neon727/BeamNG-Mod-Index-API) — the open API behind ModPaddock
+- [SDK](https://github.com/Neon727/BeamNG-Mod-Index-API/tree/main/sdk/python) — the Python SDK this app is built on
+
+## License
+
+MIT
