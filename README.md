@@ -6,7 +6,7 @@
 
 <p align="center">
   A desktop GUI for discovering and managing BeamNG mods.<br>
-  Powered by the <a href="LINK-TO-API-REPO">API-NAME</a> Python SDK.
+  Powered by the <a href="LINK-TO-API-REPO">BeamNG Mod Index API</a> Python SDK.
 </p>
 
 ---
