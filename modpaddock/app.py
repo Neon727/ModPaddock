@@ -8,7 +8,9 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog
+import ttkbootstrap as ttk
+from ttkbootstrap.constants import *
 from typing import Callable, TypeVar
 
 from beamng_api import BeamNGClient, BeamNGError, Mod
@@ -71,10 +73,7 @@ def suggested_mods_directory() -> Path | None:
     return max(detected, key=lambda item: item[0])[1]
 
 
-# --- JSONL MANIFEST FUNCTIONS ---
-
 def read_manifest(directory: Path) -> dict[str, dict]:
-    """Reads JSONL and returns a dict keyed by mod_id for fast lookup."""
     path = directory / MANIFEST_NAME
     mods = {}
     if path.exists():
@@ -89,7 +88,6 @@ def read_manifest(directory: Path) -> dict[str, dict]:
 
 
 def write_manifest(directory: Path, mods: dict[str, dict]) -> None:
-    """Writes dict to JSONL format."""
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / MANIFEST_NAME
     temporary = target.with_suffix(".jsonl.tmp")
@@ -118,12 +116,11 @@ def remove_previous_archive(directory: Path, old_file: str, new_filename: str) -
 
 
 class ModPaddockApp:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: ttk.Window):
         self.root = root
         self.root.title("ModPaddock | BeamNG Mod Manager")
         self.root.geometry("1050x750")
         self.root.minsize(850, 600)
-        self.root.configure(bg="#11151c")
 
         try:
             icon = tk.PhotoImage(file=resource_path(os.path.join("assets", "modpaddock.png")))
@@ -136,7 +133,7 @@ class ModPaddockApp:
         
         self.mods_dir = tk.StringVar(value=str(suggested_directory) if suggested_directory else "")
         self.status = tk.StringVar(value="Ready — search the Mod Index to get started.")
-        self.query = tk.StringVar()
+        self.query = tk.StringVar(value="Search for a mod...")
         self.api_key_var = tk.StringVar(value=self.settings.get("api_key", ""))
         
         self._search_results: dict[str, Mod] = {}
@@ -144,30 +141,9 @@ class ModPaddockApp:
         self._busy = False
         self._queue: queue.Queue[tuple[Callable, tuple]] = queue.Queue()
 
-        self._style()
         self._build_ui()
         self.root.after(100, self._drain_queue)
         self.root.protocol("WM_DELETE_WINDOW", self._close)
-
-    def _style(self) -> None:
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure("TFrame", background="#11151c")
-        style.configure("Card.TFrame", background="#1a202a")
-        style.configure("TLabel", background="#11151c", foreground="#e8edf5", font=("Segoe UI", 10))
-        style.configure("Muted.TLabel", background="#11151c", foreground="#9ba8b9")
-        style.configure("Title.TLabel", background="#11151c", foreground="#f5f7fb", font=("Segoe UI", 22, "bold"))
-        style.configure("Subtitle.TLabel", background="#11151c", foreground="#9ba8b9", font=("Segoe UI", 10))
-        style.configure("TButton", padding=(12, 7), font=("Segoe UI", 10))
-        style.configure("Accent.TButton", background="#e2a63b", foreground="#171717", font=("Segoe UI", 10, "bold"))
-        style.map("Accent.TButton", background=[("active", "#f0bb58")])
-        style.configure("TEntry", fieldbackground="#202733", foreground="#f5f7fb", padding=7)
-        style.configure("Treeview", background="#1a202a", fieldbackground="#1a202a", foreground="#e8edf5", rowheight=29, borderwidth=0)
-        style.configure("Treeview.Heading", background="#252e3b", foreground="#d7dfeb", font=("Segoe UI", 9, "bold"))
-        style.map("Treeview", background=[("selected", "#37465b")])
-        style.configure("TNotebook", background="#11151c", borderwidth=0)
-        style.configure("TNotebook.Tab", background="#202733", foreground="#cbd4e0", padding=(16, 9))
-        style.map("TNotebook.Tab", background=[("selected", "#e2a63b")], foreground=[("selected", "#171717")])
 
     def _build_ui(self) -> None:
         outer = ttk.Frame(self.root, padding=(22, 18))
@@ -175,16 +151,16 @@ class ModPaddockApp:
 
         header = ttk.Frame(outer)
         header.pack(fill="x", pady=(0, 15))
-        ttk.Label(header, text="ModPaddock", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text="Your BeamNG mods, in one place.", style="Subtitle.TLabel").pack(anchor="w", pady=(2, 0))
+        ttk.Label(header, text="ModPaddock", font=("Segoe UI", 24, "bold"), bootstyle="inverse-dark").pack(anchor="w")
+        ttk.Label(header, text="Your BeamNG mods, in one place.", font=("Segoe UI", 10), bootstyle="secondary").pack(anchor="w", pady=(2, 0))
 
-        folder = ttk.Frame(outer, style="Card.TFrame", padding=10)
-        folder.pack(fill="x", pady=(0, 13))
-        ttk.Label(folder, text="BEAMNG MODS FOLDER", background="#1a202a", foreground="#9ba8b9", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(2, 10))
+        folder = ttk.Frame(outer, bootstyle="dark")
+        folder.pack(fill="x", pady=(0, 13), ipady=5, ipadx=5)
+        ttk.Label(folder, text="BEAMNG MODS FOLDER", font=("Segoe UI", 8, "bold"), bootstyle="secondary").pack(side="left", padx=(10, 10))
         ttk.Entry(folder, textvariable=self.mods_dir).pack(side="left", fill="x", expand=True, padx=(0, 8))
-        ttk.Button(folder, text="Browse…", command=self._browse).pack(side="left")
+        ttk.Button(folder, text="Browse…", bootstyle="secondary", command=self._browse).pack(side="left", padx=(0, 5))
 
-        self.tabs = ttk.Notebook(outer)
+        self.tabs = ttk.Notebook(outer, bootstyle="dark")
         self.tabs.pack(fill="both", expand=True)
         self.search_tab = ttk.Frame(self.tabs, padding=14)
         self.library_tab = ttk.Frame(self.tabs, padding=14)
@@ -198,15 +174,30 @@ class ModPaddockApp:
         self._build_library_tab()
         self._build_settings_tab()
 
-        ttk.Label(outer, textvariable=self.status, style="Muted.TLabel", anchor="w").pack(fill="x", pady=(10, 0))
+        ttk.Label(outer, textvariable=self.status, bootstyle="secondary", anchor="w").pack(fill="x", pady=(10, 0))
 
     def _build_search_tab(self) -> None:
         bar = ttk.Frame(self.search_tab)
         bar.pack(fill="x", pady=(0, 12))
+        
         search_entry = ttk.Entry(bar, textvariable=self.query)
-        search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        search_entry.pack(side="left", fill="x", expand=True, padx=(0, 8), ipady=5)
+        
+        def on_focus_in(event):
+            if self.query.get() == "Search for a mod...":
+                self.query.set("")
+                search_entry.configure(foreground="#e8edf5")
+        def on_focus_out(event):
+            if not self.query.get():
+                self.query.set("Search for a mod...")
+                search_entry.configure(foreground="#9ba8b9")
+        
+        search_entry.bind("<FocusIn>", on_focus_in)
+        search_entry.bind("<FocusOut>", on_focus_out)
+        search_entry.configure(foreground="#9ba8b9")
         search_entry.bind("<Return>", lambda _event: self._search())
-        ttk.Button(bar, text="Search mods", style="Accent.TButton", command=self._search).pack(side="left")
+        
+        ttk.Button(bar, text="Search mods", bootstyle="warning", command=self._search).pack(side="left")
 
         body = ttk.Panedwindow(self.search_tab, orient="horizontal")
         body.pack(fill="both", expand=True)
@@ -215,7 +206,7 @@ class ModPaddockApp:
         body.add(results_frame, weight=3)
         body.add(details_frame, weight=2)
 
-        self.results = ttk.Treeview(results_frame, columns=("author", "downloads"), show="tree headings", selectmode="browse")
+        self.results = ttk.Treeview(results_frame, columns=("author", "downloads"), show="tree headings", selectmode="browse", bootstyle="dark")
         self.results.heading("#0", text="Mod")
         self.results.heading("author", text="Author")
         self.results.heading("downloads", text="Downloads")
@@ -223,28 +214,29 @@ class ModPaddockApp:
         self.results.column("author", width=125)
         self.results.column("downloads", width=100, anchor="e")
         self.results.pack(fill="both", expand=True, side="left")
-        scroll = ttk.Scrollbar(results_frame, orient="vertical", command=self.results.yview)
+        
+        scroll = ttk.Scrollbar(results_frame, orient="vertical", command=self.results.yview, bootstyle="round")
         scroll.pack(side="right", fill="y")
         self.results.configure(yscrollcommand=scroll.set)
         self.results.bind("<<TreeviewSelect>>", self._select_result)
 
-        ttk.Label(details_frame, text="MOD DETAILS", style="Muted.TLabel", font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(0, 9))
-        self.detail_title = ttk.Label(details_frame, text="Choose a mod", style="Title.TLabel", wraplength=300, font=("Segoe UI", 17, "bold"))
+        ttk.Label(details_frame, text="MOD DETAILS", font=("Segoe UI", 8, "bold"), bootstyle="secondary").pack(anchor="w", pady=(0, 9))
+        self.detail_title = ttk.Label(details_frame, text="Choose a mod", font=("Segoe UI", 18, "bold"), wraplength=300)
         self.detail_title.pack(anchor="w", pady=(0, 10))
-        self.detail_text = ttk.Label(details_frame, text="Search the index, then select a result to see its details.", wraplength=300, justify="left", style="Subtitle.TLabel")
+        self.detail_text = ttk.Label(details_frame, text="Search the index, then select a result to see its details.", wraplength=300, justify="left", bootstyle="secondary")
         self.detail_text.pack(anchor="w", fill="x")
-        self.install_button = ttk.Button(details_frame, text="Install mod", style="Accent.TButton", command=self._install_selected, state="disabled")
+        self.install_button = ttk.Button(details_frame, text="Install mod", bootstyle="warning", command=self._install_selected, state="disabled")
         self.install_button.pack(anchor="w", pady=(18, 0))
 
     def _build_library_tab(self) -> None:
         actions = ttk.Frame(self.library_tab)
         actions.pack(fill="x", pady=(0, 12))
-        ttk.Button(actions, text="Check for updates", command=self._check_updates).pack(side="left")
-        ttk.Button(actions, text="Update all", style="Accent.TButton", command=self._update_all).pack(side="left", padx=(8, 0))
-        ttk.Button(actions, text="Enable / Disable", command=self._toggle_selected).pack(side="right")
-        ttk.Button(actions, text="Set Group", command=self._set_group).pack(side="right", padx=(0, 8))
+        ttk.Button(actions, text="Check for updates", bootstyle="secondary", command=self._check_updates).pack(side="left")
+        ttk.Button(actions, text="Update all", bootstyle="warning", command=self._update_all).pack(side="left", padx=(8, 0))
+        ttk.Button(actions, text="Enable / Disable", bootstyle="secondary", command=self._toggle_selected).pack(side="right")
+        ttk.Button(actions, text="Set Group", bootstyle="secondary", command=self._set_group).pack(side="right", padx=(0, 8))
         
-        self.library = ttk.Treeview(self.library_tab, columns=("group", "author", "version", "status"), show="tree headings", selectmode="browse")
+        self.library = ttk.Treeview(self.library_tab, columns=("group", "author", "version", "status"), show="tree headings", selectmode="browse", bootstyle="dark")
         self.library.heading("#0", text="Installed mod")
         self.library.heading("group", text="Group")
         self.library.heading("author", text="Author")
@@ -255,23 +247,28 @@ class ModPaddockApp:
         self.library.column("author", width=150)
         self.library.column("version", width=100)
         self.library.column("status", width=150)
+        
+        lib_scroll = ttk.Scrollbar(self.library_tab, orient="vertical", command=self.library.yview, bootstyle="round")
+        lib_scroll.pack(side="right", fill="y")
+        self.library.configure(yscrollcommand=lib_scroll.set)
+        
         self.library.pack(fill="both", expand=True)
         self.library.bind("<Double-1>", lambda _event: self._update_selected())
         
-        ttk.Label(self.library_tab, text="Double-click an outdated mod to update it. Use 'Enable / Disable' to toggle mods on disk.", style="Muted.TLabel").pack(anchor="w", pady=(9, 0))
+        ttk.Label(self.library_tab, text="Double-click an outdated mod to update it. Use 'Enable / Disable' to toggle mods on disk.", bootstyle="secondary").pack(anchor="w", pady=(9, 0))
         self._refresh_library()
 
     def _build_settings_tab(self) -> None:
-        frame = ttk.Frame(self.settings_tab, style="Card.TFrame", padding=20)
-        frame.pack(fill="x", padx=20, pady=20)
+        frame = ttk.Frame(self.settings_tab, bootstyle="dark")
+        frame.pack(fill="x", padx=20, pady=20, ipadx=15, ipady=15)
         
-        ttk.Label(frame, text="API KEY", background="#1a202a", foreground="#9ba8b9", font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(0, 5))
-        ttk.Label(frame, text="Get a free key from beamng-api.neondoesstuff.com/keys to unlock 120 requests/minute.", background="#1a202a", foreground="#9ba8b9", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 10))
+        ttk.Label(frame, text="API KEY", font=("Segoe UI", 8, "bold"), bootstyle="secondary").pack(anchor="w", pady=(0, 5))
+        ttk.Label(frame, text="Get a free key from beamng-api.neondoesstuff.com/keys to unlock 120 requests/minute.", bootstyle="secondary").pack(anchor="w", pady=(0, 10))
         
         entry = ttk.Entry(frame, textvariable=self.api_key_var, width=60)
-        entry.pack(anchor="w", pady=(0, 15))
+        entry.pack(anchor="w", pady=(0, 15), ipady=4)
         
-        ttk.Button(frame, text="Save Settings", style="Accent.TButton", command=self._save_settings).pack(anchor="w")
+        ttk.Button(frame, text="Save Settings", bootstyle="success", command=self._save_settings).pack(anchor="w")
 
     def _save_settings(self):
         self.settings["api_key"] = self.api_key_var.get().strip()
@@ -338,7 +335,7 @@ class ModPaddockApp:
 
     def _search(self) -> None:
         query = self.query.get().strip()
-        if not query:
+        if not query or query == "Search for a mod...":
             messagebox.showinfo("Search", "Enter a mod name or keyword first.", parent=self.root)
             return
 
@@ -369,7 +366,29 @@ class ModPaddockApp:
         mod = self._search_results.get(selection[0])
         if not mod:
             return
+            
         self.detail_title.configure(text=mod.title)
+        
+        # If details are already loaded, show them immediately
+        if mod.details:
+            self._display_details(mod)
+            return
+            
+        # Otherwise, fetch them in the background
+        self.detail_text.configure(text="⏳ Fetching details...")
+        self.install_button.configure(state="disabled")
+        
+        def task():
+            with self._get_client() as client:
+                return client.get_mod(mod.id)
+                
+        def done(full_mod: Mod):
+            self._search_results[selection[0]] = full_mod
+            self._display_details(full_mod)
+            
+        self._run(task, done, f"Fetching details for {mod.title}...")
+
+    def _display_details(self, mod: Mod):
         details = mod.details
         version = details.current_version_name if details and details.current_version_name else "Unknown"
         rating = f"{details.rating_average} ({details.rating_count} votes)" if details and details.rating_average is not None else "Not rated"
@@ -459,12 +478,10 @@ class ModPaddockApp:
             disabled_path = directory / f"{file_name}.disabled"
             
             if enabled:
-                # Disable it
                 if original_path.exists():
                     original_path.rename(disabled_path)
                 entry["enabled"] = False
             else:
-                # Enable it
                 if disabled_path.exists():
                     disabled_path.rename(original_path)
                 entry["enabled"] = True
@@ -583,7 +600,7 @@ class ModPaddockApp:
 
 
 def main() -> None:
-    root = tk.Tk()
+    root = ttk.Window(themename="darkly")
     ModPaddockApp(root)
     root.mainloop()
 
