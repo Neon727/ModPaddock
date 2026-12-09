@@ -8,32 +8,42 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Callable, TypeVar
 
 from beamng_api import BeamNGClient, BeamNGError, Mod
 
-MANIFEST_NAME = "modpaddock.json"
+MANIFEST_NAME = "modpaddock.jsonl"
+SETTINGS_DIR = Path.home() / ".modpaddock"
+SETTINGS_FILE = SETTINGS_DIR / "config.json"
 T = TypeVar("T")
 
 
 def resource_path(relative_path: str) -> str:
-    """ Get absolute path to resource, works for dev, PyPI, and PyInstaller """
     try:
-        # PyInstaller creates a temp folder and stores path in _MEIPASS
         base_path = sys._MEIPASS
     except Exception:
-        # Normal Python / PyPI environment
         base_path = os.path.dirname(os.path.abspath(__file__))
-
     return os.path.join(base_path, relative_path)
 
 
+def load_settings() -> dict:
+    if SETTINGS_FILE.exists():
+        try:
+            return json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {"api_key": ""}
+
+
+def save_settings(settings: dict):
+    SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(settings, indent=2), encoding="utf-8")
+
+
 def suggested_mods_directory() -> Path | None:
-    """Find the newest detected BeamNG user-data version, if one exists."""
     home = Path.home()
     bases: list[Path] = []
-
     if os.name == "nt":
         local_app_data = os.getenv("LOCALAPPDATA")
         if local_app_data:
@@ -46,97 +56,91 @@ def suggested_mods_directory() -> Path | None:
             home / "Documents" / "BeamNG.drive",
             home / ".beamng" / "BeamNG.drive",
         ])
-
     version_pattern = re.compile(r"^\d+(?:\.\d+)+$")
     detected: list[tuple[tuple[int, ...], Path]] = []
     for base in bases:
         try:
-            version_dirs = [
-                child for child in base.iterdir()
-                if child.is_dir() and version_pattern.fullmatch(child.name)
-            ]
+            version_dirs = [child for child in base.iterdir() if child.is_dir() and version_pattern.fullmatch(child.name)]
         except OSError:
             continue
-
         for version_dir in version_dirs:
             version = tuple(int(part) for part in version_dir.name.split("."))
-            mods_dir = version_dir / "mods"
-            detected.append((version, mods_dir))
-
+            detected.append((version, version_dir / "mods"))
     if not detected:
         return None
-
     return max(detected, key=lambda item: item[0])[1]
 
 
+# --- JSONL MANIFEST FUNCTIONS ---
+
 def read_manifest(directory: Path) -> dict[str, dict]:
+    """Reads JSONL and returns a dict keyed by mod_id for fast lookup."""
     path = directory / MANIFEST_NAME
-    if not path.exists():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        mods = data.get("mods", {})
-        return mods if isinstance(mods, dict) else {}
-    except (OSError, json.JSONDecodeError):
-        return {}
+    mods = {}
+    if path.exists():
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    data = json.loads(line)
+                    mods[str(data["id"])] = data
+        except Exception:
+            pass
+    return mods
 
 
 def write_manifest(directory: Path, mods: dict[str, dict]) -> None:
+    """Writes dict to JSONL format."""
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / MANIFEST_NAME
-    temporary = target.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps({"mods": mods}, indent=2), encoding="utf-8")
+    temporary = target.with_suffix(".jsonl.tmp")
+    with open(temporary, "w", encoding="utf-8") as f:
+        for mod_id, data in mods.items():
+            f.write(json.dumps(data) + "\n")
     temporary.replace(target)
 
 
-def remove_previous_archive(directory: Path, old_file: object, new_filename: str) -> None:
-    """Remove a replaced ZIP only when its resolved path is inside the mods folder."""
+def remove_previous_archive(directory: Path, old_file: str, new_filename: str) -> None:
     if not isinstance(old_file, str) or not old_file.strip():
         return
-
     previous_path = Path(old_file)
-    if previous_path.name == new_filename or previous_path.suffix.lower() != ".zip":
+    if previous_path.name == new_filename or not previous_path.name.endswith(".zip"):
         return
     if not previous_path.is_absolute():
         previous_path = directory / previous_path
-
     if previous_path.is_symlink():
         return
-
-    mods_root = directory.resolve()
-    resolved_path = previous_path.resolve()
     try:
-        resolved_path.relative_to(mods_root)
+        previous_path.resolve().relative_to(directory.resolve())
+        if previous_path.is_file():
+            previous_path.unlink()
     except ValueError:
-        return
-
-    if resolved_path.is_file():
-        resolved_path.unlink()
+        pass
 
 
 class ModPaddockApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("ModPaddock | BeamNG Mod Manager")
-        self.root.geometry("1000x700")
-        self.root.minsize(780, 560)
+        self.root.geometry("1050x750")
+        self.root.minsize(850, 600)
         self.root.configure(bg="#11151c")
 
-        # Load Window Icon
         try:
-            # Assumes logo.png is inside an 'assets' folder
-            icon_path = resource_path(os.path.join("assets", "modpaddock.png"))
-            icon = tk.PhotoImage(file=icon_path)
+            icon = tk.PhotoImage(file=resource_path(os.path.join("assets", "modpaddock.png")))
             self.root.iconphoto(True, icon)
-        except Exception as e:
-            print(f"Could not load window icon: {e}")
+        except Exception:
+            pass
 
+        self.settings = load_settings()
         suggested_directory = suggested_mods_directory()
+        
         self.mods_dir = tk.StringVar(value=str(suggested_directory) if suggested_directory else "")
         self.status = tk.StringVar(value="Ready — search the Mod Index to get started.")
         self.query = tk.StringVar()
+        self.api_key_var = tk.StringVar(value=self.settings.get("api_key", ""))
+        
         self._search_results: dict[str, Mod] = {}
-        self._updates: dict[str, Mod] = {}
+        self._updates: dict[str, Mod | str] = {}
         self._busy = False
         self._queue: queue.Queue[tuple[Callable, tuple]] = queue.Queue()
 
@@ -184,10 +188,15 @@ class ModPaddockApp:
         self.tabs.pack(fill="both", expand=True)
         self.search_tab = ttk.Frame(self.tabs, padding=14)
         self.library_tab = ttk.Frame(self.tabs, padding=14)
+        self.settings_tab = ttk.Frame(self.tabs, padding=14)
+        
         self.tabs.add(self.search_tab, text="Discover")
         self.tabs.add(self.library_tab, text="My Library")
+        self.tabs.add(self.settings_tab, text="Settings")
+        
         self._build_search_tab()
         self._build_library_tab()
+        self._build_settings_tab()
 
         ttk.Label(outer, textvariable=self.status, style="Muted.TLabel", anchor="w").pack(fill="x", pady=(10, 0))
 
@@ -232,19 +241,43 @@ class ModPaddockApp:
         actions.pack(fill="x", pady=(0, 12))
         ttk.Button(actions, text="Check for updates", command=self._check_updates).pack(side="left")
         ttk.Button(actions, text="Update all", style="Accent.TButton", command=self._update_all).pack(side="left", padx=(8, 0))
-        self.library = ttk.Treeview(self.library_tab, columns=("author", "version", "status"), show="tree headings", selectmode="browse")
+        ttk.Button(actions, text="Enable / Disable", command=self._toggle_selected).pack(side="right")
+        ttk.Button(actions, text="Set Group", command=self._set_group).pack(side="right", padx=(0, 8))
+        
+        self.library = ttk.Treeview(self.library_tab, columns=("group", "author", "version", "status"), show="tree headings", selectmode="browse")
         self.library.heading("#0", text="Installed mod")
+        self.library.heading("group", text="Group")
         self.library.heading("author", text="Author")
-        self.library.heading("version", text="Installed version")
-        self.library.heading("status", text="Update status")
-        self.library.column("#0", width=300)
-        self.library.column("author", width=170)
-        self.library.column("version", width=140)
+        self.library.heading("version", text="Version")
+        self.library.heading("status", text="Status")
+        self.library.column("#0", width=250)
+        self.library.column("group", width=100)
+        self.library.column("author", width=150)
+        self.library.column("version", width=100)
         self.library.column("status", width=150)
         self.library.pack(fill="both", expand=True)
         self.library.bind("<Double-1>", lambda _event: self._update_selected())
-        ttk.Label(self.library_tab, text="Double-click a mod with an available update to update it.", style="Muted.TLabel").pack(anchor="w", pady=(9, 0))
+        
+        ttk.Label(self.library_tab, text="Double-click an outdated mod to update it. Use 'Enable / Disable' to toggle mods on disk.", style="Muted.TLabel").pack(anchor="w", pady=(9, 0))
         self._refresh_library()
+
+    def _build_settings_tab(self) -> None:
+        frame = ttk.Frame(self.settings_tab, style="Card.TFrame", padding=20)
+        frame.pack(fill="x", padx=20, pady=20)
+        
+        ttk.Label(frame, text="API KEY", background="#1a202a", foreground="#9ba8b9", font=("Segoe UI", 8, "bold")).pack(anchor="w", pady=(0, 5))
+        ttk.Label(frame, text="Get a free key from beamng-api.neondoesstuff.com/keys to unlock 120 requests/minute.", background="#1a202a", foreground="#9ba8b9", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 10))
+        
+        entry = ttk.Entry(frame, textvariable=self.api_key_var, width=60)
+        entry.pack(anchor="w", pady=(0, 15))
+        
+        ttk.Button(frame, text="Save Settings", style="Accent.TButton", command=self._save_settings).pack(anchor="w")
+
+    def _save_settings(self):
+        self.settings["api_key"] = self.api_key_var.get().strip()
+        save_settings(self.settings)
+        messagebox.showinfo("Settings", "API Key saved successfully.", parent=self.root)
+        self.status.set("Settings saved.")
 
     def _browse(self) -> None:
         selected = filedialog.askdirectory(title="Choose your BeamNG mods folder", initialdir=self.mods_dir.get() or str(Path.home()))
@@ -259,6 +292,9 @@ class ModPaddockApp:
         if not value:
             raise ValueError("Choose a BeamNG mods folder first.")
         return Path(value).expanduser()
+
+    def _get_client(self) -> BeamNGClient:
+        return BeamNGClient(api_key=self.settings.get("api_key") or None)
 
     def _run(self, task: Callable[[], T], on_success: Callable[[T], None], label: str) -> None:
         if self._busy:
@@ -307,7 +343,7 @@ class ModPaddockApp:
             return
 
         def task() -> list[Mod]:
-            with BeamNGClient(api_key=os.getenv("BEAMNG_API_KEY") or None) as client:
+            with self._get_client() as client:
                 return client.search(query)
 
         self._run(task, self._show_search_results, f"Searching for “{query}”…")
@@ -356,7 +392,7 @@ class ModPaddockApp:
 
         def task():
             directory.mkdir(parents=True, exist_ok=True)
-            with BeamNGClient(api_key=os.getenv("BEAMNG_API_KEY") or None) as client:
+            with self._get_client() as client:
                 path = client.download_mod(mod.id, save_directory=str(directory))
             return Path(path)
 
@@ -365,11 +401,14 @@ class ModPaddockApp:
             current = self._search_results[str(mod.id)]
             details = current.details
             mods[str(current.id)] = {
+                "id": current.id,
                 "title": current.title,
                 "author": current.author,
                 "category": current.category,
                 "version": details.current_version_name if details else None,
                 "file": path.name,
+                "group": "Default",
+                "enabled": True
             }
             write_manifest(directory, mods)
             self._refresh_library()
@@ -385,10 +424,79 @@ class ModPaddockApp:
             mods = read_manifest(self._directory())
         except ValueError:
             mods = {}
+        
         for mod_id, entry in mods.items():
+            enabled = entry.get("enabled", True)
+            status = "Enabled" if enabled else "Disabled"
+            update_status = self._updates.get(mod_id, "Not checked")
+            if isinstance(update_status, Mod):
+                update_status = "Update available"
+                status = f"{status} ⚠️"
+            
             self.library.insert("", "end", iid=mod_id, text=entry.get("title", f"Mod {mod_id}"), values=(
-                entry.get("author", "—"), entry.get("version") or "Unknown", self._updates.get(mod_id, "Not checked")
+                entry.get("group", "Default"),
+                entry.get("author", "—"), 
+                entry.get("version") or "Unknown", 
+                f"{status} | {update_status}"
             ))
+
+    def _toggle_selected(self) -> None:
+        selection = self.library.selection()
+        if not selection: return
+        mod_id = selection[0]
+        
+        try:
+            directory = self._directory()
+            mods = read_manifest(directory)
+            entry = mods.get(mod_id)
+            if not entry: return
+            
+            enabled = entry.get("enabled", True)
+            file_name = entry.get("file")
+            if not file_name: return
+            
+            original_path = directory / file_name
+            disabled_path = directory / f"{file_name}.disabled"
+            
+            if enabled:
+                # Disable it
+                if original_path.exists():
+                    original_path.rename(disabled_path)
+                entry["enabled"] = False
+            else:
+                # Enable it
+                if disabled_path.exists():
+                    disabled_path.rename(original_path)
+                entry["enabled"] = True
+                
+            mods[mod_id] = entry
+            write_manifest(directory, mods)
+            self._refresh_library()
+            self.status.set(f"Toggled {entry['title']}.")
+            
+        except Exception as e:
+            messagebox.showerror("Error", f"Could not toggle mod: {e}", parent=self.root)
+
+    def _set_group(self) -> None:
+        selection = self.library.selection()
+        if not selection: return
+        mod_id = selection[0]
+        
+        try:
+            directory = self._directory()
+            mods = read_manifest(directory)
+            entry = mods.get(mod_id)
+            if not entry: return
+            
+            group = simpledialog.askstring("Set Group", "Enter group name (e.g., Cars, Maps, Disabled):", initialvalue=entry.get("group", "Default"), parent=self.root)
+            if group:
+                entry["group"] = group.strip()
+                mods[mod_id] = entry
+                write_manifest(directory, mods)
+                self._refresh_library()
+                
+        except Exception as e:
+            messagebox.showerror("Error", f"Could not set group: {e}", parent=self.root)
 
     def _check_updates(self) -> None:
         try:
@@ -403,14 +511,15 @@ class ModPaddockApp:
         local = {int(mod_id): entry.get("version") or "0.0.0" for mod_id, entry in mods.items()}
 
         def task():
-            with BeamNGClient(api_key=os.getenv("BEAMNG_API_KEY") or None) as client:
+            with self._get_client() as client:
                 return client.sync_mods(local)
 
         def done(outdated: list[Mod]) -> None:
             self._updates = {str(mod.id): mod for mod in outdated}
             outdated_ids = set(self._updates)
             for mod_id in mods:
-                self._updates.setdefault(mod_id, "Up to date" if mods[mod_id].get("version") else "Version unknown")
+                if mod_id not in self._updates:
+                    self._updates[mod_id] = "Up to date" if mods[mod_id].get("version") else "Version unknown"
             self._refresh_library()
             self.status.set(f"Update check complete — {len(outdated_ids)} update(s) available.")
 
@@ -438,7 +547,7 @@ class ModPaddockApp:
         def task():
             directory.mkdir(parents=True, exist_ok=True)
             downloaded = []
-            with BeamNGClient(api_key=os.getenv("BEAMNG_API_KEY") or None) as client:
+            with self._get_client() as client:
                 for mod in updates:
                     filepath = Path(client.download_mod(mod.id, save_directory=str(directory)))
                     downloaded.append((mod, filepath))
@@ -449,13 +558,16 @@ class ModPaddockApp:
             for mod, filepath in downloaded:
                 mod_id = str(mod.id)
                 entry = mods.get(mod_id, {})
-                remove_previous_archive(directory, entry.get("file"), filepath.name)
+                remove_previous_archive(directory, entry.get("file", ""), filepath.name)
                 entry.update({
+                    "id": mod.id,
                     "title": mod.title,
                     "author": mod.author,
                     "category": mod.category,
                     "version": mod.details.current_version_name if mod.details else None,
                     "file": filepath.name,
+                    "group": entry.get("group", "Default"),
+                    "enabled": True
                 })
                 mods[mod_id] = entry
                 self._updates.pop(mod_id, None)
