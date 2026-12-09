@@ -1,0 +1,24 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Background: rounded square, UI navy -->
+  <rect width="512" height="512" rx="96" fill="#11151c"/>
+
+  <!-- Left stem -->
+  <rect x="112" y="120" width="48" height="272" fill="#e2a63b"/>
+
+  <!-- Right stem -->
+  <rect x="352" y="120" width="48" height="272" fill="#e2a63b"/>
+
+  <!-- Middle V -->
+  <polygon points="112,120 164,120 256,268 348,120 400,120 256,336" fill="#e2a63b"/>
+
+  <!-- Cut-outs: navy slices across the M's full width -->
+  <rect x="112" y="252" width="288" height="16" fill="#11151c"/>
+  <rect x="112" y="280" width="288" height="16" fill="#11151c"/>
+
+  <!-- Stripe stubs: amber tips sticking out past the M on both sides -->
+  <rect x="64"  y="252" width="48" height="16" fill="#e2a63b"/>
+  <rect x="400" y="252" width="48" height="16" fill="#e2a63b"/>
+  <rect x="64"  y="280" width="48" height="16" fill="#e2a63b"/>
+  <rect x="400" y="280" width="48" height="16" fill="#e2a63b"/>
+</svg>
