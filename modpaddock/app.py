@@ -43,6 +43,32 @@ def write_manifest(directory: Path, mods: dict[str, dict]) -> None:
     temporary.replace(target)
 
 
+def remove_previous_archive(directory: Path, old_file: object, new_filename: str) -> None:
+    """Remove a replaced ZIP only when its resolved path is inside the mods folder."""
+    if not isinstance(old_file, str) or not old_file.strip():
+        return
+
+    previous_path = Path(old_file)
+    if previous_path.name == new_filename or previous_path.suffix.lower() != ".zip":
+        return
+    if not previous_path.is_absolute():
+        previous_path = directory / previous_path
+
+    # Do not follow symlinks: a link inside the mods folder could point elsewhere.
+    if previous_path.is_symlink():
+        return
+
+    mods_root = directory.resolve()
+    resolved_path = previous_path.resolve()
+    try:
+        resolved_path.relative_to(mods_root)
+    except ValueError:
+        return
+
+    if resolved_path.is_file():
+        resolved_path.unlink()
+
+
 class ModPaddockApp:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -179,7 +205,13 @@ class ModPaddockApp:
             raise ValueError("Choose a BeamNG mods folder first.")
         return Path(value).expanduser()
 
-    def _run(self, task: Callable[[], T], on_success: Callable[[T], None], label: str) -> None:
+    def _run(
+        self,
+        task: Callable[[], T],
+        on_success: Callable[[T], None],
+        label: str,
+        error_title: str = "ModPaddock",
+    ) -> None:
         if self._busy:
             return
         self._busy = True
@@ -189,19 +221,19 @@ class ModPaddockApp:
         def worker() -> None:
             try:
                 value = task()
-                self._queue.put((self._finish, (on_success, value, None)))
+                self._queue.put((self._finish, (on_success, value, None, error_title)))
             except Exception as exc:
-                self._queue.put((self._finish, (on_success, None, exc)))
+                self._queue.put((self._finish, (on_success, None, exc, error_title)))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish(self, callback: Callable, value, error: Exception | None) -> None:
+    def _finish(self, callback: Callable, value, error: Exception | None, error_title: str) -> None:
         self._busy = False
         selected = bool(self.results.selection())
         self.install_button.configure(state="normal" if selected else "disabled")
         if error is not None:
             self.status.set("Action failed.")
-            messagebox.showerror("ModPaddock", str(error), parent=self.root)
+            messagebox.showerror(error_title, str(error), parent=self.root)
             return
         try:
             callback(value)
@@ -223,12 +255,17 @@ class ModPaddockApp:
         if not query:
             messagebox.showinfo("Search", "Enter a mod name or keyword first.", parent=self.root)
             return
-        try:
+
+        def task() -> list[Mod]:
             with BeamNGClient(api_key=os.getenv("BEAMNG_API_KEY") or None) as client:
-                result = client.search(query)
-            self._run(lambda: result, self._show_search_results, f"Searching for “{query}”…")
-        except BeamNGError as exc:
-            messagebox.showerror("Search failed", str(exc), parent=self.root)
+                return client.search(query)
+
+        self._run(
+            task,
+            self._show_search_results,
+            f"Searching for “{query}”…",
+            error_title="Search failed",
+        )
 
     def _show_search_results(self, mods: list[Mod]) -> None:
         self._search_results.clear()
@@ -365,7 +402,9 @@ class ModPaddockApp:
         def done(downloaded) -> None:
             mods = read_manifest(directory)
             for mod, filepath in downloaded:
-                entry = mods.setdefault(str(mod.id), {})
+                mod_id = str(mod.id)
+                entry = mods.get(mod_id, {})
+                remove_previous_archive(directory, entry.get("file"), filepath.name)
                 entry.update({
                     "title": mod.title,
                     "author": mod.author,
@@ -373,7 +412,8 @@ class ModPaddockApp:
                     "version": mod.details.current_version_name if mod.details else None,
                     "file": filepath.name,
                 })
-                self._updates.pop(str(mod.id), None)
+                mods[mod_id] = entry
+                self._updates.pop(mod_id, None)
             write_manifest(directory, mods)
             self._refresh_library()
             self.status.set(f"Updated {len(downloaded)} mod(s).")
