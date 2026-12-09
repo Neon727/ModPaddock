@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import re
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -15,12 +16,47 @@ MANIFEST_NAME = "modpaddock.json"
 T = TypeVar("T")
 
 
-def suggested_mods_directory() -> Path:
-    """Return a reasonable BeamNG user-folder default; users can change it in the UI."""
-    documents = Path.home() / "Documents"
+def suggested_mods_directory() -> Path | None:
+    """Find the newest detected BeamNG user-data version, if one exists."""
+    home = Path.home()
+    bases: list[Path] = []
+
     if os.name == "nt":
-        documents = Path(os.getenv("USERPROFILE", str(Path.home()))) / "Documents"
-    return documents / "BeamNG.drive" / "0.37" / "mods"
+        local_app_data = os.getenv("LOCALAPPDATA")
+        if local_app_data:
+            bases.append(Path(local_app_data) / "BeamNG.drive")
+        user_profile = Path(os.getenv("USERPROFILE", str(home)))
+        bases.append(user_profile / "Documents" / "BeamNG.drive")
+    else:
+        bases.extend([
+            home / ".local" / "share" / "BeamNG.drive",
+            home / "Documents" / "BeamNG.drive",
+            home / ".beamng" / "BeamNG.drive",
+        ])
+
+    version_pattern = re.compile(r"^\d+(?:\.\d+)+$")
+    detected: list[tuple[tuple[int, ...], Path]] = []
+    for base in bases:
+        try:
+            version_dirs = [
+                child for child in base.iterdir()
+                if child.is_dir() and version_pattern.fullmatch(child.name)
+            ]
+        except OSError:
+            continue
+
+        for version_dir in version_dirs:
+            version = tuple(int(part) for part in version_dir.name.split("."))
+            mods_dir = version_dir / "mods"
+            # Prefer an existing mods directory, but allow a valid user-data
+            # version directory where the mods folder has not been created yet.
+            detected.append((version, mods_dir))
+
+    if not detected:
+        return None
+
+    # Numeric tuples ensure 0.10 is newer than 0.9.
+    return max(detected, key=lambda item: item[0])[1]
 
 
 def read_manifest(directory: Path) -> dict[str, dict]:
@@ -77,7 +113,8 @@ class ModPaddockApp:
         self.root.minsize(780, 560)
         self.root.configure(bg="#11151c")
 
-        self.mods_dir = tk.StringVar(value=str(suggested_mods_directory()))
+        suggested_directory = suggested_mods_directory()
+        self.mods_dir = tk.StringVar(value=str(suggested_directory) if suggested_directory else "")
         self.status = tk.StringVar(value="Ready — search the Mod Index to get started.")
         self.query = tk.StringVar()
         self._search_results: dict[str, Mod] = {}
@@ -205,13 +242,7 @@ class ModPaddockApp:
             raise ValueError("Choose a BeamNG mods folder first.")
         return Path(value).expanduser()
 
-    def _run(
-        self,
-        task: Callable[[], T],
-        on_success: Callable[[T], None],
-        label: str,
-        error_title: str = "ModPaddock",
-    ) -> None:
+    def _run(self, task: Callable[[], T], on_success: Callable[[T], None], label: str) -> None:
         if self._busy:
             return
         self._busy = True
@@ -221,19 +252,20 @@ class ModPaddockApp:
         def worker() -> None:
             try:
                 value = task()
-                self._queue.put((self._finish, (on_success, value, None, error_title)))
+                self._queue.put((self._finish, (on_success, value, None)))
             except Exception as exc:
-                self._queue.put((self._finish, (on_success, None, exc, error_title)))
+                self._queue.put((self._finish, (on_success, None, exc)))
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish(self, callback: Callable, value, error: Exception | None, error_title: str) -> None:
+    def _finish(self, callback: Callable, value, error: Exception | None) -> None:
         self._busy = False
         selected = bool(self.results.selection())
         self.install_button.configure(state="normal" if selected else "disabled")
         if error is not None:
             self.status.set("Action failed.")
-            messagebox.showerror(error_title, str(error), parent=self.root)
+            title = "Search failed" if isinstance(error, BeamNGError) else "ModPaddock"
+            messagebox.showerror(title, str(error), parent=self.root)
             return
         try:
             callback(value)
@@ -260,12 +292,7 @@ class ModPaddockApp:
             with BeamNGClient(api_key=os.getenv("BEAMNG_API_KEY") or None) as client:
                 return client.search(query)
 
-        self._run(
-            task,
-            self._show_search_results,
-            f"Searching for “{query}”…",
-            error_title="Search failed",
-        )
+        self._run(task, self._show_search_results, f"Searching for “{query}”…")
 
     def _show_search_results(self, mods: list[Mod]) -> None:
         self._search_results.clear()
