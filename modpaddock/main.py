@@ -8,11 +8,14 @@ import uuid
 import webbrowser
 from pathlib import Path
 from typing import Optional
+import re
+
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
 
 from beamng_api import BeamNGError, BeamNGNotFoundError, BeamNGRateLimitError
 
@@ -27,6 +30,20 @@ JOBS: dict[str, dict] = {}
 app = FastAPI(title="ModPaddock", docs_url=None, redoc_url=None)
 
 
+def _assets_dir() -> Path:
+    here = Path(__file__).resolve().parent / "assets"
+    if here.exists():
+        return here
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    for cand in (base / "assets", base / "modpaddock" / "assets"):
+        if cand.exists():
+            return cand
+    return here
+
+_assets = _assets_dir()
+if _assets.exists():
+    app.mount("/assets", StaticFiles(directory=str(_assets)), name="assets")
+
 def _static_dir() -> Path:
     here = Path(__file__).resolve().parent / "static"
     if here.exists():
@@ -36,6 +53,7 @@ def _static_dir() -> Path:
         if cand.exists():
             return cand
     return here
+
 
 
 def require_token(request: Request) -> None:
@@ -189,6 +207,12 @@ def api_categories():
         }
 
 
+def _norm_text(s: str) -> str:
+    s = (s or "").lower()
+    s = s.replace("’", "'").replace("‘", "'").replace("`", "'")
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
 @app.get("/api/browse")
 def api_browse(
     query: str = "",
@@ -206,13 +230,51 @@ def api_browse(
 
     try:
         if query:
-            mods = client.search(query)
+            mods = []
+            try:
+                mods = client.search(query)
+            except Exception:
+                mods = []
+
+            # Fallback for apostrophes / multi-word / curly quotes
+            if not mods:
+                words = [w for w in _norm_text(query).split() if len(w) >= 2]
+                tokens = sorted(words, key=len, reverse=True)
+                for token in tokens[:3]:
+                    try:
+                        candidates = client.search(token)
+                    except Exception:
+                        continue
+                    if candidates:
+                        mods = candidates
+                        break
+
+            # Client-side normalized match if we got candidates
+            q_words = _norm_text(query).split()
+            if q_words and mods:
+                filtered = []
+                for m in mods:
+                    hay = _norm_text(f"{getattr(m, 'title', '')} {getattr(m, 'author', '')} {getattr(m, 'category', '')}")
+                    if all(w in hay for w in q_words):
+                        filtered.append(m)
+                if filtered:
+                    mods = filtered
+
             if category:
-                mods = [m for m in mods if (m.category or "").lower() == category.lower()]
+                cat_l = category.lower()
+                mods = [m for m in mods if (getattr(m, "category", "") or "").lower() == cat_l]
+
             if sort == "downloads":
-                mods.sort(key=lambda m: m.downloads or 0, reverse=True)
+                mods.sort(key=lambda m: getattr(m, "downloads", 0) or 0, reverse=True)
             else:
-                mods.sort(key=lambda m: m.indexed_at or "", reverse=True)
+                mods.sort(
+                    key=lambda m: (
+                        getattr(m, "indexed_at", None) or "",
+                        getattr(m, "id", 0) or 0,
+                    ),
+                    reverse=True,
+                )
+
             total = len(mods)
             start = (page - 1) * limit
             page_mods = mods[start:start + limit]
@@ -237,15 +299,14 @@ def api_browse(
             "id": m.id,
             "title": m.title,
             "author": m.author,
-            "category": m.category,
-            "downloads": m.downloads,
-            "image_url": m.image_url,
-            "mod_url": m.mod_url,
+            "category": getattr(m, "category", "") or "",
+            "downloads": getattr(m, "downloads", 0) or 0,
+            "image_url": getattr(m, "image_url", "") or "",
+            "mod_url": getattr(m, "mod_url", "") or "",
         }
         for m in page_mods
     ]
     return {"items": items, "total": total, "page": page, "limit": limit}
-
 
 @app.get("/api/mod/{mod_id}")
 def api_mod(mod_id: int):
