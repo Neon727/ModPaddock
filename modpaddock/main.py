@@ -1,0 +1,375 @@
+import argparse
+import json
+import os
+import secrets
+import sys
+import threading
+import uuid
+import webbrowser
+from pathlib import Path
+from typing import Optional
+
+import uvicorn
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel
+
+from beamng_api import BeamNGError, BeamNGNotFoundError, BeamNGRateLimitError
+
+from . import mods_service as svc
+from .api_client import get_client, reset_client
+from .mods_service import Categories
+from .state import load_state, mutate_state, read_history
+
+TOKEN = secrets.token_urlsafe(24)
+JOBS: dict[str, dict] = {}
+
+app = FastAPI(title="ModPaddock", docs_url=None, redoc_url=None)
+
+
+def _static_dir() -> Path:
+    here = Path(__file__).resolve().parent / "static"
+    if here.exists():
+        return here
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    for cand in (base / "static", base / "modpaddock" / "static"):
+        if cand.exists():
+            return cand
+    return here
+
+
+def require_token(request: Request) -> None:
+    if request.headers.get("x-mp-token") != TOKEN:
+        raise HTTPException(status_code=403, detail="Invalid or missing session token")
+
+
+def _api_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, BeamNGRateLimitError):
+        return HTTPException(status_code=429, detail="Rate limit exceeded by BeamNG API")
+    if isinstance(exc, BeamNGNotFoundError):
+        return HTTPException(status_code=404, detail="Mod not found")
+    if isinstance(exc, BeamNGError):
+        return HTTPException(status_code=502, detail=str(exc))
+    return HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}")
+
+
+class InstallBody(BaseModel):
+    mod_id: int
+
+
+class FilenameBody(BaseModel):
+    filename: str
+
+
+class SettingsBody(BaseModel):
+    game_dir: Optional[str] = None
+    mods_dir: Optional[str] = None
+    disabled_dir: Optional[str] = None
+    api_key: Optional[str] = None
+
+
+class ProfileBody(BaseModel):
+    name: str
+
+
+def start_job(fn) -> str:
+    job_id = uuid.uuid4().hex[:12]
+    JOBS[job_id] = {
+        "id": job_id,
+        "status": "running",
+        "progress": 0.0,
+        "message": "Starting...",
+        "result": None,
+        "error": None,
+    }
+
+    def runner():
+        try:
+            res = fn(JOBS[job_id])
+            JOBS[job_id]["result"] = res
+            JOBS[job_id]["status"] = "done"
+            JOBS[job_id]["progress"] = 100.0
+        except Exception as e:
+            JOBS[job_id]["status"] = "error"
+            JOBS[job_id]["error"] = f"{type(e).__name__}: {e}"
+
+    threading.Thread(target=runner, daemon=True).start()
+    return job_id
+
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+    path = _static_dir() / "index.html"
+    if not path.exists():
+        return HTMLResponse("<h1>ModPaddock</h1><p>static/index.html missing</p>", status_code=500)
+    html = path.read_text(encoding="utf-8")
+    return HTMLResponse(html.replace("__MP_TOKEN__", TOKEN))
+
+
+@app.get("/api/status")
+def api_status():
+    state = load_state()
+    installed = svc.scan_installed()
+    return {
+        "game_dir": state.get("game_dir"),
+        "mods_dir": state.get("mods_dir"),
+        "disabled_dir": state.get("disabled_dir"),
+        "api_key_set": bool((state.get("api_key") or "").strip()),
+        "installed_count": len(installed),
+        "enabled_count": sum(1 for e in installed if e["enabled"]),
+    }
+
+
+@app.get("/api/installed")
+def api_installed():
+    return {"items": svc.scan_installed()}
+
+
+@app.post("/api/install")
+def api_install(body: InstallBody, _=Depends(require_token)):
+    job_id = start_job(lambda job: svc.install_mod(body.mod_id, job))
+    return {"job_id": job_id}
+
+
+@app.post("/api/update")
+def api_update(body: FilenameBody, _=Depends(require_token)):
+    job_id = start_job(lambda job: svc.update_mod(body.filename, job))
+    return {"job_id": job_id}
+
+
+@app.get("/api/jobs/{job_id}")
+def api_job(job_id: str):
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "job not found")
+    return job
+
+
+@app.post("/api/enable")
+def api_enable(body: FilenameBody, _=Depends(require_token)):
+    try:
+        svc.enable_mod(body.filename)
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True}
+
+
+@app.post("/api/disable")
+def api_disable(body: FilenameBody, _=Depends(require_token)):
+    try:
+        svc.disable_mod(body.filename)
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True}
+
+
+@app.post("/api/delete")
+def api_delete(body: FilenameBody, _=Depends(require_token)):
+    try:
+        svc.delete_mod(body.filename)
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True}
+
+
+@app.get("/api/categories")
+def api_categories():
+    try:
+        resp = get_client().get_categories()
+        return {
+            "categories": [
+                {"category": c.category, "count": c.count}
+                for c in resp.categories
+            ]
+        }
+    except Exception:
+        return {
+            "categories": [{"category": c, "count": 0} for c in getattr(Categories, "ALL", [])],
+            "stale": True,
+        }
+
+
+@app.get("/api/browse")
+def api_browse(
+    query: str = "",
+    category: str = "",
+    sort: str = "newest",
+    page: int = 1,
+    limit: int = 24,
+    hide_automation: bool = True,
+):
+    page = max(1, page)
+    limit = max(1, min(50, limit))
+    query = query.strip()
+    category = category.strip() or None
+    client = get_client()
+
+    try:
+        if query:
+            mods = client.search(query)
+            if category:
+                mods = [m for m in mods if (m.category or "").lower() == category.lower()]
+            if sort == "downloads":
+                mods.sort(key=lambda m: m.downloads or 0, reverse=True)
+            else:
+                mods.sort(key=lambda m: m.indexed_at or "", reverse=True)
+            total = len(mods)
+            start = (page - 1) * limit
+            page_mods = mods[start:start + limit]
+        else:
+            exclude = None
+            if hide_automation and (category or "").lower() != "automation":
+                exclude = Categories.AUTOMATION
+            resp = client.get_mods(
+                page=page,
+                limit=limit,
+                category=category,
+                exclude_category=exclude,
+                sort=sort,
+            )
+            total = resp.total
+            page_mods = resp.data
+    except Exception as e:
+        raise _api_error(e)
+
+    items = [
+        {
+            "id": m.id,
+            "title": m.title,
+            "author": m.author,
+            "category": m.category,
+            "downloads": m.downloads,
+            "image_url": m.image_url,
+            "mod_url": m.mod_url,
+        }
+        for m in page_mods
+    ]
+    return {"items": items, "total": total, "page": page, "limit": limit}
+
+
+@app.get("/api/mod/{mod_id}")
+def api_mod(mod_id: int):
+    try:
+        mod = get_client().get_mod(mod_id)
+    except Exception as e:
+        raise _api_error(e)
+    data = mod.model_dump() if hasattr(mod, "model_dump") else mod.dict()
+    return data
+
+
+@app.get("/api/updates")
+def api_updates():
+    try:
+        items = svc.check_updates()
+    except Exception as e:
+        raise _api_error(e)
+    return {"items": items}
+
+
+@app.get("/api/conflicts")
+def api_conflicts():
+    return {"groups": svc.find_conflicts()}
+
+
+@app.get("/api/profiles")
+def api_profiles():
+    state = load_state()
+    profiles = state.get("profiles", {}) or {}
+    return {
+        "profiles": [
+            {"name": name, "count": len(filenames or [])}
+            for name, filenames in sorted(profiles.items())
+        ]
+    }
+
+
+@app.post("/api/profiles")
+def api_profile_save(body: ProfileBody, _=Depends(require_token)):
+    try:
+        svc.save_profile(body.name)
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True}
+
+
+@app.post("/api/profiles/apply")
+def api_profile_apply(body: ProfileBody, _=Depends(require_token)):
+    try:
+        svc.apply_profile(body.name)
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True}
+
+
+@app.delete("/api/profiles/{name}")
+def api_profile_delete(name: str, _=Depends(require_token)):
+    svc.delete_profile(name)
+    return {"ok": True}
+
+
+@app.get("/api/settings")
+def api_settings_get():
+    state = load_state()
+    return {
+        "game_dir": state.get("game_dir") or "",
+        "mods_dir": state.get("mods_dir") or "",
+        "disabled_dir": state.get("disabled_dir") or "",
+        "api_key": state.get("api_key") or "",
+    }
+
+
+@app.post("/api/settings")
+def api_settings_set(body: SettingsBody, _=Depends(require_token)):
+    def upd(s):
+        if body.game_dir is not None:
+            s["game_dir"] = body.game_dir.strip() or None
+        if body.mods_dir is not None:
+            s["mods_dir"] = body.mods_dir.strip() or None
+        if body.disabled_dir is not None:
+            s["disabled_dir"] = body.disabled_dir.strip() or None
+        if body.api_key is not None:
+            s["api_key"] = body.api_key.strip()
+
+    mutate_state(upd)
+    reset_client()
+    return {"ok": True}
+
+
+@app.post("/api/detect")
+def api_detect(_=Depends(require_token)):
+    return svc.detect_and_configure()
+
+
+@app.get("/api/history")
+def api_history(limit: int = 50):
+    return {"items": read_history(max(1, min(200, limit)))}
+
+
+@app.get("/api/export")
+def api_export():
+    data = svc.export_data()
+    return JSONResponse(
+        data,
+        headers={"Content-Disposition": 'attachment; filename="modpaddock-export.json"'},
+    )
+
+
+def launch(port: int = 8765, open_browser: bool = True) -> None:
+    svc.bootstrap()
+    if open_browser:
+        threading.Timer(
+            0.9, lambda: webbrowser.open(f"http://127.0.0.1:{port}/")
+        ).start()
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+def cli() -> None:
+    parser = argparse.ArgumentParser(description="ModPaddock local manager")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("MODPADDOCK_PORT", "8765")))
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    launch(port=args.port, open_browser=not args.no_browser)
+
+
+if __name__ == "__main__":
+    cli()
