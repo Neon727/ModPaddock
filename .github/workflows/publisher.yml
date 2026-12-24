@@ -68,11 +68,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install .
-          python -m pip install beamng-mod-api-wrapper ttkbootstrap pyinstaller
+          python -m pip install pyinstaller
 
       - name: Build Windows executable
-        # FIXED: Changed the colon to a semicolon in --add-data for Windows
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name ModPaddock --icon="modpaddock/assets/modpaddock.ico" --add-data "modpaddock/assets;assets" --hidden-import "ttkbootstrap" --collect-all "ttkbootstrap" modpaddock/app.py
+        # Windows --add-data uses ';' as separator: "SRC;DEST"
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ModPaddock --icon="modpaddock/assets/modpaddock.ico" --add-data "modpaddock/assets;assets" --add-data "modpaddock/static;static" --collect-all "uvicorn" --collect-all "fastapi" modpaddock/main.py
 
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
