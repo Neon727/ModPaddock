@@ -16,6 +16,18 @@ from .state import (
     mutate_state,
 )
 
+IGNORED_CONFLICT_NAMES = {
+    "info.json",
+    ".ds_store",
+    "readme.txt",
+    "readme.md",
+    "readme",
+    "changelog.txt",
+    "changelog.md",
+    "license.txt",
+    "license.md",
+}
+
 try:
     from beamng_api import Categories
 except Exception:
@@ -134,7 +146,7 @@ def _candidate_bases() -> list[Path]:
 
 def detect_and_configure() -> dict:
     detected_game: Path | None = None
-    detected_mods: Path | None = None
+    detected_mods_root: Path | None = None
 
     for base in _candidate_bases():
         if not base.exists():
@@ -149,30 +161,28 @@ def detect_and_configure() -> dict:
         if version_dirs:
             version_dirs.sort(key=lambda p: p.name, reverse=True)
             detected_game = version_dirs[0]
-            detected_mods = detected_game / "mods"
+            detected_mods_root = detected_game / "mods"
             break
         if (base / "mods").is_dir():
             detected_game = base
-            detected_mods = base / "mods"
+            detected_mods_root = base / "mods"
             break
 
-    if not detected_game or not detected_mods:
+    if not detected_game or not detected_mods_root:
         return {"detected": False}
 
-    multiplayser = detected_mods / "multiplayser"
-    active = multiplayser if multiplayser.is_dir() else detected_mods
     disabled = detected_game / "mods_disabled"
 
     def upd(s):
         s["game_dir"] = str(detected_game)
-        s["mods_dir"] = str(active)
+        s["mods_dir"] = str(detected_mods_root)
         s["disabled_dir"] = str(disabled)
 
     mutate_state(upd)
     return {
         "detected": True,
         "game_dir": str(detected_game),
-        "mods_dir": str(active),
+        "mods_dir": str(detected_mods_root),
         "disabled_dir": str(disabled),
     }
 
@@ -183,63 +193,134 @@ def bootstrap() -> None:
         detect_and_configure()
 
 
-def _dirs_from_state(state: dict) -> tuple[Path | None, Path]:
-    active = Path(state["mods_dir"]) if state.get("mods_dir") else None
+def _mods_root_and_disabled(state: dict) -> tuple[Path | None, Path]:
+    raw_mods = state.get("mods_dir")
+    if raw_mods:
+        p = Path(raw_mods)
+        # If user/old config pointed to multiplayer/multiplayser, step up to mods/
+        if p.name.lower() in ("multiplayer", "multiplayser", "repo"):
+            p = p.parent
+        mods_root = p
+    elif state.get("game_dir"):
+        mods_root = Path(state["game_dir"]) / "mods"
+    else:
+        mods_root = None
+
     if state.get("disabled_dir"):
         disabled = Path(state["disabled_dir"])
     elif state.get("game_dir"):
         disabled = Path(state["game_dir"]) / "mods_disabled"
     else:
         disabled = app_data_dir() / "disabled_mods"
-    return active, disabled
+    return mods_root, disabled
 
+
+def _active_buckets(mods_root: Path | None) -> list[tuple[str, Path]]:
+    """Return [(subdir_label, path)] for BeamNG's mod buckets."""
+    if not mods_root:
+        return []
+    buckets: list[tuple[str, Path]] = [("", mods_root)]
+    for name in ("repo", "multiplayer", "multiplayser"):
+        d = mods_root / name
+        if d.is_dir():
+            buckets.append((name, d))
+    return buckets
 
 def _ensure_dirs(state: dict) -> tuple[Path | None, Path]:
-    active, disabled = _dirs_from_state(state)
-    if active:
-        active.mkdir(parents=True, exist_ok=True)
+    """Resolve and ensure active and disabled mod directories exist."""
+    mods_root, disabled = _mods_root_and_disabled(state)
+    if mods_root:
+        mods_root.mkdir(parents=True, exist_ok=True)
     disabled.mkdir(parents=True, exist_ok=True)
-    return active, disabled
+    return mods_root, disabled
+
+def _clean_str(val) -> str | None:
+    if val is None:
+        return None
+    s = str(val).strip()
+    return s if s else None
 
 
 def scan_installed() -> list[dict]:
     state = load_state()
-    active, disabled = _dirs_from_state(state)
+    mods_root, disabled = _mods_root_and_disabled(state)
     installed_state = state.get("installed", {}) or {}
     entries: list[dict] = []
+    refreshed: dict[str, dict] = {}
 
-    for base_dir, enabled in ((active, True), (disabled, False)):
-        if not base_dir or not base_dir.exists():
-            continue
+    def add_dir(subdir: str, base_dir: Path, enabled: bool):
+        if not base_dir.exists():
+            return
         try:
             zips = sorted(base_dir.glob("*.zip"))
         except OSError:
             zips = []
         for path in zips:
             filename = path.name
-            meta = installed_state.get(filename, {}) or {}
+            meta = dict(installed_state.get(filename, {}) or {})
             zip_meta = _zip_meta(path)
+
+            title = _clean_str(meta.get("title")) or _clean_str(zip_meta.get("title")) or path.stem
+            author = _clean_str(meta.get("author")) or _clean_str(zip_meta.get("author")) or "Unknown"
+            version = _clean_str(meta.get("version")) or _clean_str(zip_meta.get("version"))
+            unique_id = _clean_str(meta.get("unique_id")) or _clean_str(zip_meta.get("unique_id"))
+
+            if meta:
+                changed = False
+                for k, v in (("title", title), ("author", author if author != "Unknown" else None), ("version", version), ("unique_id", unique_id)):
+                    if v and _clean_str(meta.get(k)) != v:
+                        meta[k] = v
+                        changed = True
+                if changed:
+                    refreshed[filename] = meta
+
             try:
                 size_bytes = path.stat().st_size
             except OSError:
                 size_bytes = 0
+
             entries.append({
                 "filename": filename,
+                "subdir": subdir,
                 "enabled": enabled,
                 "path": str(path),
                 "size_bytes": size_bytes,
-                "title": meta.get("title") or zip_meta["title"],
-                "author": meta.get("author") or zip_meta["author"] or "Unknown",
-                "version": meta.get("version") or zip_meta["version"],
+                "title": title,
+                "author": author,
+                "version": version,
                 "category": meta.get("category"),
                 "image_url": meta.get("image_url"),
                 "repo_id": meta.get("repo_id"),
-                "unique_id": meta.get("unique_id") or zip_meta["unique_id"],
+                "unique_id": unique_id,
                 "installed_at": meta.get("installed_at"),
                 "safety": _dangerous_files(path),
             })
-    return entries
 
+    for subdir, bucket in _active_buckets(mods_root):
+        add_dir(subdir, bucket, True)
+
+    if disabled.exists():
+        add_dir("", disabled, False)
+        for name in ("repo", "multiplayer", "unpacked"):
+            d = disabled / name
+            if d.is_dir():
+                add_dir(name, d, False)
+
+    if refreshed:
+        def upd(s):
+            inst = s.setdefault("installed", {})
+            for fn, new_meta in refreshed.items():
+                inst[fn] = new_meta
+        mutate_state(upd)
+
+    seen = set()
+    unique_entries = []
+    for e in entries:
+        key = (e["subdir"], e["filename"])
+        if key not in seen:
+            seen.add(key)
+            unique_entries.append(e)
+    return unique_entries
 
 def _record_installed(filename: str, meta: dict) -> None:
     def upd(s):
@@ -253,14 +334,22 @@ def _remove_installed(filename: str) -> None:
     mutate_state(upd)
 
 
-def _find_file(filename: str) -> tuple[Path | None, bool]:
+def _find_file(filename: str) -> tuple[Path | None, str | None, bool]:
+    """Return (path, subdir, enabled)."""
     state = load_state()
-    active, disabled = _dirs_from_state(state)
-    if active and (active / filename).exists():
-        return active / filename, True
-    if (disabled / filename).exists():
-        return disabled / filename, False
-    return None, False
+    mods_root, disabled = _mods_root_and_disabled(state)
+
+    for subdir, bucket in _active_buckets(mods_root):
+        cand = bucket / filename
+        if cand.exists():
+            return cand, subdir, True
+
+    for subdir, base in [("", disabled)] + [(n, disabled / n) for n in ("repo", "multiplayer", "multiplayser")]:
+        cand = base / filename
+        if cand.exists():
+            return cand, subdir, False
+
+    return None, None, False
 
 
 def _trash_file(path: Path) -> None:
@@ -280,40 +369,61 @@ def _trash_file(path: Path) -> None:
 
 def enable_mod(filename: str) -> None:
     state = load_state()
-    active, disabled = _ensure_dirs(state)
-    if not active:
+    mods_root, disabled = _mods_root_and_disabled(state)
+    if not mods_root:
         raise RuntimeError("BeamNG mods folder not configured")
-    src = disabled / filename
-    if not src.exists():
-        if (active / filename).exists():
-            return
+    mods_root.mkdir(parents=True, exist_ok=True)
+    disabled.mkdir(parents=True, exist_ok=True)
+
+    src, subdir, enabled = _find_file(filename)
+    if not src:
         raise FileNotFoundError(filename)
-    dest = active / filename
+    if enabled:
+        return
+
+    # Put back into original subdir if known (from installed.json or disabled path)
+    meta = (state.get("installed", {}) or {}).get(filename, {}) or {}
+    target_sub = subdir or meta.get("subdir") or ""
+    target_dir = (mods_root / target_sub) if target_sub else mods_root
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / filename
     if dest.exists():
         _trash_file(dest)
     shutil.move(str(src), str(dest))
-    append_history({"action": "enable", "filename": filename})
+    append_history({"action": "enable", "filename": filename, "subdir": target_sub})
 
 
 def disable_mod(filename: str) -> None:
     state = load_state()
-    active, disabled = _ensure_dirs(state)
-    if not active:
+    mods_root, disabled = _mods_root_and_disabled(state)
+    if not mods_root:
         raise RuntimeError("BeamNG mods folder not configured")
-    src = active / filename
-    if not src.exists():
-        if (disabled / filename).exists():
-            return
+    disabled.mkdir(parents=True, exist_ok=True)
+
+    src, subdir, enabled = _find_file(filename)
+    if not src:
         raise FileNotFoundError(filename)
-    dest = disabled / filename
+    if not enabled:
+        return
+
+    target_dir = (disabled / subdir) if subdir else disabled
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / filename
     if dest.exists():
         _trash_file(dest)
     shutil.move(str(src), str(dest))
-    append_history({"action": "disable", "filename": filename})
+
+    def upd(s):
+        inst = s.setdefault("installed", {})
+        ent = inst.setdefault(filename, {})
+        ent["subdir"] = subdir or ""
+
+    mutate_state(upd)
+    append_history({"action": "disable", "filename": filename, "subdir": subdir or ""})
 
 
 def delete_mod(filename: str) -> None:
-    path, _enabled = _find_file(filename)
+    path, _subdir, _enabled = _find_file(filename)
     if not path:
         raise FileNotFoundError(filename)
     _trash_file(path)
@@ -501,7 +611,12 @@ def find_conflicts() -> list[dict]:
             if p.endswith("/"):
                 continue
             low = p.lower()
-            if low in ("info.json", ".ds_store") or low.startswith("__macosx/"):
+            base_name = Path(low).name
+            if (
+                low in IGNORED_CONFLICT_NAMES
+                or base_name in IGNORED_CONFLICT_NAMES
+                or low.startswith("__macosx/")
+            ):
                 continue
             path_map.setdefault(low, []).append({
                 "filename": e["filename"],
@@ -566,4 +681,85 @@ def export_data() -> dict:
         "profiles": state.get("profiles", {}),
         "installed": state.get("installed", {}),
         "installed_on_disk": scan_installed(),
+    }
+
+def enable_all_mods() -> dict:
+    entries = scan_installed()
+    changed = 0
+    for e in entries:
+        if not e["enabled"]:
+            try:
+                enable_mod(e["filename"])
+                changed += 1
+            except Exception:
+                pass
+    return {"changed": changed, "total": len(entries)}
+
+
+def disable_all_mods() -> dict:
+    entries = scan_installed()
+    changed = 0
+    for e in entries:
+        if e["enabled"]:
+            try:
+                disable_mod(e["filename"])
+                changed += 1
+            except Exception:
+                pass
+    return {"changed": changed, "total": len(entries)}
+
+def import_data(payload: dict, *, merge: bool = True, apply_paths: bool = False) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("Backup JSON must be an object")
+
+    raw_profiles = payload.get("profiles")
+    raw_installed = payload.get("installed")
+
+    clean_profiles: dict[str, list[str]] = {}
+    if isinstance(raw_profiles, dict):
+        for name, mods in raw_profiles.items():
+            k = str(name).strip()
+            if not k:
+                continue
+            if isinstance(mods, list):
+                clean_profiles[k] = [str(m) for m in mods if isinstance(m, (str, int, float))]
+
+    clean_installed: dict[str, dict] = {}
+    if isinstance(raw_installed, dict):
+        for fn, meta in raw_installed.items():
+            k = str(fn).strip()
+            if k and isinstance(meta, dict):
+                clean_installed[k] = dict(meta)
+
+    def upd(s):
+        if merge:
+            cur_profiles = dict(s.get("profiles") or {})
+            cur_profiles.update(clean_profiles)
+            s["profiles"] = cur_profiles
+
+            cur_installed = dict(s.get("installed") or {})
+            cur_installed.update(clean_installed)
+            s["installed"] = cur_installed
+        else:
+            s["profiles"] = clean_profiles
+            s["installed"] = clean_installed
+
+        if apply_paths:
+            for key in ("game_dir", "mods_dir", "disabled_dir"):
+                val = payload.get(key)
+                if isinstance(val, str) and val.strip():
+                    s[key] = val.strip()
+
+    mutate_state(upd)
+    append_history({
+        "action": "import",
+        "profiles_count": len(clean_profiles),
+        "installed_meta_count": len(clean_installed),
+        "merge": merge,
+        "apply_paths": apply_paths,
+    })
+    return {
+        "ok": True,
+        "profiles_count": len(clean_profiles),
+        "installed_meta_count": len(clean_installed),
     }
