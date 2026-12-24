@@ -3,29 +3,68 @@
 <head>
 <link rel="icon" type="image/png" href="/assets/modpaddock.png">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ModPaddock</title>
 <style>
   * { box-sizing: border-box; }
   :root {
-    --bg: #0f1115;
-    --panel: #181d26;
+    --bg: #0c0f14;
+    --panel: rgba(24, 30, 41, 0.84);
     --panel2: #1a202a;
-    --surface-glass: rgba(18, 22, 30, 0.88);
-    --border: #2a3342;
-    --border-hover: #3b495e;
-    --text: #e6edf3;
-    --muted: #8b95a5;
+    --surface-glass: rgba(16, 20, 29, 0.78);
+    --border: rgba(148, 163, 184, 0.22);
+    --border-hover: rgba(240, 192, 64, 0.55);
+    --text: #eef3f8;
+    --muted: #94a3b8;
     --accent: #F0C040;
-    --accent-hover: #e3b53b;
+    --accent-hover: #f5cc56;
     --green: #4caf50;
     --red: #ef4444;
-    --blue: #3b82f6;
-    --yellow: #f59e0b;
+    --amber: #f59e0b;
     --radius-lg: 14px;
     --radius-md: 12px;
     --radius-sm: 8px;
+    --input-bg: rgba(12, 15, 20, 0.85);
+    --hover-bg: rgba(255, 255, 255, 0.06);
+    --active-bg: rgba(240, 192, 64, 0.14);
   }
+
+  :root[data-theme="light"] {
+    --bg: #eef2f7;
+    --panel: rgba(255, 255, 255, 0.82);
+    --panel2: #e8eef5;
+    --surface-glass: rgba(255, 255, 255, 0.76);
+    --border: rgba(15, 23, 42, 0.16);
+    --border-hover: rgba(185, 128, 6, 0.55);
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #c48b08;
+    --accent-hover: #a87504;
+    --input-bg: rgba(255, 255, 255, 0.92);
+    --hover-bg: rgba(15, 23, 42, 0.06);
+    --active-bg: rgba(196, 139, 8, 0.14);
+  }
+
+  #webgl-bg {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .3s ease;
+  }
+  body.webgl-on #webgl-bg { opacity: 1; }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
   html, body {
     margin: 0;
     height: 100%;
@@ -36,12 +75,10 @@
   a { color: var(--accent); text-decoration: none; }
   a:hover { text-decoration: underline; }
 
-  .app { display: flex; height: 100vh; overflow: hidden; }
-
   .sidebar {
-    width: 224px;
+    width: 228px;
     background: var(--surface-glass);
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(14px);
     border-right: 1px solid var(--border);
     padding: 18px 12px;
     display: flex;
@@ -81,8 +118,8 @@
     text-align: left;
     transition: background .15s ease, color .15s ease;
   }
-  .nav-btn:hover { background: #1c2330; color: var(--text); }
-  .nav-btn.active { background: #1e2836; color: var(--accent); font-weight: 600; }
+  .nav-btn:hover { background: var(--hover-bg); color: var(--text); }
+  .nav-btn.active { background: var(--active-bg); color: var(--accent); font-weight: 700; }
   .sidebar-footer {
     margin-top: auto;
     padding: 12px 10px 0;
@@ -100,15 +137,15 @@
     align-items: center;
     gap: 12px;
     background: var(--surface-glass);
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(14px);
   }
   .topbar h1 { font-size: 1.15rem; margin: 0; flex: 1; font-weight: 700; }
-  .content { flex: 1; overflow: auto; padding: 22px; }
+  .content { flex: 1; overflow: auto; padding: 22px; padding-bottom: 72px; }
   .view { display: none; }
   .view.active { display: block; animation: fadeIn .16s ease; }
 
   @keyframes fadeIn {
-    from { opacity: 0; transform: translateY(3px); }
+    from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: translateY(0); }
   }
 
@@ -119,6 +156,7 @@
   }
   .card {
     background: var(--panel);
+    backdrop-filter: blur(10px);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     overflow: hidden;
@@ -127,9 +165,9 @@
     transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
   }
   .card:hover {
-    transform: translateY(-2px);
+    transform: translateY(-3px);
     border-color: var(--border-hover);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, .28);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, .32);
   }
   .card-media {
     position: relative;
@@ -145,7 +183,7 @@
     width: 124%;
     height: 124%;
     object-fit: cover;
-    filter: blur(18px) brightness(0.42) saturate(0.9);
+    filter: blur(18px) brightness(0.42) saturate(0.95);
     transform: scale(1.08);
     pointer-events: none;
   }
@@ -166,7 +204,7 @@
     justify-content: center;
     font-size: 2rem;
     font-weight: 800;
-    color: #4b5563;
+    color: #64748b;
     background: linear-gradient(135deg, #131823, #0b0e13);
   }
   .card-media.placeholder .fallback { display: flex; }
@@ -191,19 +229,24 @@
     font-weight: 700;
     padding: 2px 8px;
     border-radius: 999px;
-    background: #232c3a;
-    color: #cbd5e1;
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text);
     text-transform: uppercase;
     letter-spacing: .03em;
   }
-  .pill.on { background: #163d2b; color: #86efac; }
-  .pill.off { background: #3a2a12; color: #fcd34d; }
-  .pill.warn { background: #4c1d1d; color: #fca5a5; }
-  .pill.info { background: #1e3a5f; color: #93c5fd; }
-  .pill.installed { background: #173629; color: #6ee7b7; border: 1px solid #245742; }
+  .pill.on { background: rgba(76, 175, 80, 0.22); color: #86efac; }
+  :root[data-theme="light"] .pill.on { background: rgba(22, 163, 74, 0.16); color: #166534; }
+  .pill.off { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+  :root[data-theme="light"] .pill.off { background: rgba(217, 119, 6, 0.16); color: #92400e; }
+  .pill.warn { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+  :root[data-theme="light"] .pill.warn { background: rgba(220, 38, 38, 0.16); color: #991b1b; }
+  .pill.info { background: rgba(240, 192, 64, 0.2); color: #fde047; }
+  :root[data-theme="light"] .pill.info { background: rgba(196, 139, 8, 0.16); color: #854d0e; }
+  .pill.installed { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+  :root[data-theme="light"] .pill.installed { background: rgba(5, 150, 105, 0.15); color: #065f46; border-color: rgba(5, 150, 105, 0.35); }
 
   .btn {
-    background: #232c3a;
+    background: var(--panel2);
     color: var(--text);
     border: 1px solid var(--border);
     padding: 8px 14px;
@@ -213,17 +256,18 @@
     font-weight: 600;
     transition: background .14s ease, border-color .14s ease;
   }
-  .btn:hover:not(:disabled) { background: #2c3747; border-color: var(--border-hover); }
+  .btn:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--border-hover); }
   .btn.primary { background: var(--accent); color: #111; border-color: transparent; }
   .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
-  .btn.danger { background: #3a1717; color: #fca5a5; border-color: #5b2020; }
-  .btn.danger:hover:not(:disabled) { background: #4c1d1d; }
+  .btn.danger { background: rgba(127, 29, 29, 0.45); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
+  :root[data-theme="light"] .btn.danger { background: rgba(254, 226, 226, 0.9); color: #991b1b; border-color: rgba(220, 38, 38, 0.35); }
+  .btn.danger:hover:not(:disabled) { background: rgba(153, 27, 27, 0.65); }
   .btn.ghost { background: transparent; }
   .btn.small { padding: 5px 9px; font-size: .78rem; border-radius: 6px; }
   .btn:disabled { opacity: .48; cursor: not-allowed; }
 
   input, select, textarea {
-    background: #0f1115;
+    background: var(--input-bg);
     color: var(--text);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -232,7 +276,21 @@
     outline: none;
     transition: border-color .14s ease;
   }
+  input[type="color"] {
+    padding: 4px 6px;
+    height: 40px;
+    width: 72px;
+    cursor: pointer;
+  }
   input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
   label.check-pill {
     display: inline-flex;
     align-items: center;
@@ -253,15 +311,16 @@
   .empty {
     color: var(--muted);
     text-align: center;
-    padding: 50px 20px;
+    padding: 40px 20px;
     font-style: italic;
-    background: rgba(24, 29, 38, .45);
+    background: var(--panel);
     border: 1px dashed var(--border);
     border-radius: var(--radius-md);
   }
   .pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 20px; }
   .row {
     background: var(--panel);
+    backdrop-filter: blur(10px);
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 12px 14px;
@@ -269,14 +328,61 @@
     display: flex;
     gap: 12px;
     align-items: center;
+    flex-wrap: wrap;
   }
-  .row .grow { flex: 1; min-width: 0; }
+  .row .grow { flex: 1; min-width: 180px; }
+
+  .checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 240px;
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--input-bg);
+    margin: 10px 0 14px;
+  }
+  .check-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .check-item:hover { background: var(--hover-bg); }
+  .check-item label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    flex: 1;
+    min-width: 0;
+    font-size: .88rem;
+  }
+
+  .picker-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+    gap: 12px;
+    max-height: 360px;
+    overflow: auto;
+    padding-right: 4px;
+  }
 
   .modal {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, .68);
-    backdrop-filter: blur(4px);
+    backdrop-filter: blur(5px);
     display: none;
     align-items: center;
     justify-content: center;
@@ -286,15 +392,16 @@
   .modal.open { display: flex; }
   .modal-box {
     background: var(--panel);
+    backdrop-filter: blur(16px);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    max-width: 760px;
+    max-width: 840px;
     width: 100%;
     max-height: 86vh;
     overflow: auto;
     padding: 22px;
     position: relative;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, .5);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, .55);
   }
   .modal-close {
     position: absolute;
@@ -329,7 +436,7 @@
     right: 0;
     bottom: 0;
     background: var(--surface-glass);
-    backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
     padding: 10px 20px;
     display: none;
@@ -337,7 +444,7 @@
   }
   .jobbar.show { display: block; }
   .jobbar-label { font-size: .82rem; color: var(--muted); margin-bottom: 6px; }
-  .jobbar-track { height: 6px; background: #232c3a; border-radius: 999px; overflow: hidden; }
+  .jobbar-track { height: 6px; background: rgba(148, 163, 184, 0.2); border-radius: 999px; overflow: hidden; }
   .jobbar-fill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 
   #toasts {
@@ -350,23 +457,45 @@
     z-index: 200;
   }
   .toast {
-    background: #1e2836;
+    background: var(--panel);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--border);
     padding: 10px 14px;
     border-radius: var(--radius-sm);
     font-size: .85rem;
-    max-width: 320px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
+    max-width: 340px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .4);
   }
-  .toast.error { border-color: #7f1d1d; color: #fca5a5; }
-  .toast.ok { border-color: #166534; color: #86efac; }
+  .toast.error { border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; }
+  :root[data-theme="light"] .toast.error { color: #991b1b; }
+  .toast.ok { border-color: rgba(76, 175, 80, 0.6); color: #86efac; }
+  :root[data-theme="light"] .toast.ok { color: #166534; }
 
   .field { margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
   .field label { font-size: .82rem; color: var(--muted); }
   .form-grid { max-width: 640px; }
+
+  @media (max-width: 760px) {
+    .app { flex-direction: column; height: auto; min-height: 100vh; overflow: visible; }
+    .sidebar {
+      width: 100%;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+    }
+    .brand { padding: 2px 8px 2px 0; font-size: 1.1rem; }
+    .nav-btn { width: auto; padding: 7px 10px; font-size: .85rem; }
+    .sidebar-footer { display: none; }
+    .content { overflow: visible; padding: 14px; padding-bottom: 76px; }
+  }
 </style>
 </head>
 <body>
+<canvas id="webgl-bg" aria-hidden="true"></canvas>
+
 <div class="app">
   <aside class="sidebar">
     <div class="brand">
@@ -374,12 +503,12 @@
            onerror="this.style.display='none'">
       <span>ModPaddock</span>
     </div>
-    <button class="nav-btn active" data-view="installed">Installed</button>
-    <button class="nav-btn" data-view="browse">Browse Repo</button>
-    <button class="nav-btn" data-view="updates">Updates</button>
-    <button class="nav-btn" data-view="conflicts">Conflicts</button>
-    <button class="nav-btn" data-view="profiles">Profiles</button>
-    <button class="nav-btn" data-view="settings">Settings</button>
+    <button class="nav-btn active" type="button" data-view="installed">Installed</button>
+    <button class="nav-btn" type="button" data-view="browse">Browse Repo</button>
+    <button class="nav-btn" type="button" data-view="updates">Updates</button>
+    <button class="nav-btn" type="button" data-view="conflicts">Conflicts</button>
+    <button class="nav-btn" type="button" data-view="profiles">Profiles</button>
+    <button class="nav-btn" type="button" data-view="settings">Settings</button>
     <div class="sidebar-footer">
       <div id="statusCounts">—</div>
       <div id="statusApi">—</div>
@@ -394,8 +523,9 @@
     <div class="content">
       <section class="view active" id="view-installed">
         <div class="toolbar">
-          <button class="btn" id="installedRefreshBtn">Refresh</button>
-          <button class="btn" id="checkUpdatesBtn">Check updates</button>
+          <button class="btn" type="button" id="installedRefreshBtn">Refresh</button>
+          <button class="btn" type="button" id="checkUpdatesBtn">Check updates</button>
+          <button class="btn" type="button" id="installedToggleAllBtn" disabled>Disable all</button>
           <span class="muted" id="installedHint"></span>
         </div>
         <div id="installedGrid" class="grid"></div>
@@ -413,28 +543,28 @@
             <input type="checkbox" id="browseHideAutomation" checked>
             <span>Hide automation</span>
           </label>
-          <button class="btn primary" id="browseSearchBtn">Search</button>
-          <button class="btn ghost" id="browseRefreshBtn" title="Bypass 1h cache and reload current page">Refresh</button>
+          <button class="btn primary" type="button" id="browseSearchBtn">Search</button>
+          <button class="btn ghost" type="button" id="browseRefreshBtn" title="Bypass 1h cache and reload current page">Refresh</button>
         </div>
         <div class="muted" id="browseCacheNote" style="font-size:.78rem;margin:-8px 0 14px"></div>
         <div id="browseGrid" class="grid"></div>
         <div class="pager">
-          <button class="btn small" id="browsePrev">Prev</button>
+          <button class="btn small" type="button" id="browsePrev">Prev</button>
           <span class="muted" id="browsePageInfo"></span>
-          <button class="btn small" id="browseNext">Next</button>
+          <button class="btn small" type="button" id="browseNext">Next</button>
         </div>
       </section>
 
       <section class="view" id="view-updates">
         <div class="toolbar">
-          <button class="btn" id="updatesRefreshBtn">Refresh</button>
+          <button class="btn" type="button" id="updatesRefreshBtn">Refresh</button>
         </div>
         <div id="updatesList"></div>
       </section>
 
       <section class="view" id="view-conflicts">
         <div class="toolbar">
-          <button class="btn" id="conflictsRefreshBtn">Refresh</button>
+          <button class="btn" type="button" id="conflictsRefreshBtn">Refresh</button>
         </div>
         <div id="conflictsList"></div>
       </section>
@@ -442,7 +572,11 @@
       <section class="view" id="view-profiles">
         <div class="toolbar">
           <input id="profileName" placeholder="New profile name">
-          <button class="btn primary" id="profileSaveBtn">Save current enabled set</button>
+          <button class="btn primary" type="button" id="profileSaveBtn">Save current enabled set</button>
+          <label class="check-pill muted">
+            <input type="checkbox" id="profileAutoToggle" checked>
+            <span>Auto enable/disable on apply</span>
+          </label>
         </div>
         <div id="profilesList"></div>
       </section>
@@ -450,25 +584,58 @@
       <section class="view" id="view-settings">
         <div class="form-grid">
           <div class="field">
-            <label>BeamNG game folder</label>
+            <label for="setGameDir">BeamNG game folder</label>
             <input id="setGameDir">
           </div>
           <div class="field">
-            <label>Active mods folder (e.g. mods/multiplayer)</label>
+            <label for="setModsDir">Active mods folder (e.g. mods/)</label>
             <input id="setModsDir">
           </div>
           <div class="field">
-            <label>Disabled mods folder</label>
+            <label for="setDisabledDir">Disabled mods folder</label>
             <input id="setDisabledDir">
           </div>
           <div class="field">
-            <label>BeamNG API key (optional, free at <a href="https://beamng-api.neondoesstuff.com/keys" target="_blank" rel="noopener">/keys</a> — 120 req/min vs 15/min)</label>
-            <input id="setApiKey" placeholder="X-API-Key value">
+          <label>BeamNG API key (optional, free at <a href="https://beamng-api.neondoesstuff.com/keys" target="_blank" rel="noopener">/keys</a> — 120 req/min vs 15/min)</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="setApiKey" type="password" autocomplete="off" placeholder="X-API-Key value" style="flex:1">
+            <button class="btn small" type="button" id="toggleApiKeyBtn">Show</button>
+          </div>
+        </div>
+          <div class="field">
+            <label for="setTheme">Theme</label>
+            <select id="setTheme">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="setRenderMode">Rendering mode</label>
+            <select id="setRenderMode">
+              <option value="standard">Standard</option>
+              <option value="webgl">WebGL (animated shader)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>WebGL shader colors (defaults to Gold &amp; Amber-Bronze over Black)</label>
+            <div class="color-row">
+              <label class="check-pill muted">
+                <span>Gold wave</span>
+                <input type="color" id="setGlPrimary" value="#f0c040">
+              </label>
+              <label class="check-pill muted">
+                <span>Secondary wave</span>
+                <input type="color" id="setGlSecondary" value="#b45309">
+              </label>
+              <button class="btn small" type="button" id="resetGlColorsBtn">Reset Gold &amp; Black</button>
+            </div>
           </div>
           <div class="toolbar">
-            <button class="btn" id="detectBtn">Auto-detect game folder</button>
-            <button class="btn primary" id="settingsSaveBtn">Save settings</button>
-            <button class="btn" id="exportBtn">Export backup JSON</button>
+            <button class="btn" type="button" id="detectBtn">Auto-detect game folder</button>
+            <button class="btn primary" type="button" id="settingsSaveBtn">Save settings</button>
+            <button class="btn" type="button" id="exportBtn">Export backup JSON</button>
+            <button class="btn" type="button" id="importBtn">Import backup JSON</button>
+            <input type="file" id="importFileInput" accept=".json,application/json" style="display:none">
           </div>
           <p class="muted" id="settingsInfo"></p>
         </div>
@@ -494,11 +661,19 @@
 <script>
 window.MP_TOKEN = "__MP_TOKEN__";
 const TOKEN = window.MP_TOKEN;
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const CACHE_TTL_MS = 60 * 60 * 1000;
+const THEME_KEY = "mp_theme";
+const RENDER_KEY = "mp_render_mode";
+const GL_PRIMARY_KEY = "mp_gl_primary";
+const GL_SECONDARY_KEY = "mp_gl_secondary";
+const PROFILES_KEY = "mp_profiles_v1";
+
+const DEFAULT_GL_PRIMARY = "#f0c040";
+const DEFAULT_GL_SECONDARY = "#b45309";
 
 const cache = {
-  categories: null, // { expiresAt, items }
-  browse: new Map(), // key -> { expiresAt, data }
+  categories: null,
+  browse: new Map(),
 };
 
 const state = {
@@ -507,8 +682,21 @@ const state = {
   updateItems: [],
   categories: [],
   profiles: [],
+  glPrimary: DEFAULT_GL_PRIMARY,
+  glSecondary: DEFAULT_GL_SECONDARY,
   browse: { query: "", category: "", sort: "newest", page: 1, limit: 24, hideAutomation: true },
   browseData: { items: [], total: 0, page: 1, limit: 24 },
+  profilePicker: {
+    profileName: "",
+    query: "",
+    category: "",
+    sort: "newest",
+    page: 1,
+    limit: 12,
+    hideAutomation: true,
+    items: [],
+    total: 0,
+  },
 };
 
 function esc(s) {
@@ -517,15 +705,20 @@ function esc(s) {
   }[c]));
 }
 
+function jsString(s) {
+  return JSON.stringify(String(s ?? ""));
+}
+
+function hexToRgb01(hex, fallbackHex) {
+  const clean = /^#[0-9a-fA-F]{6}$/.test(hex || "") ? hex : fallbackHex;
+  const r = parseInt(clean.slice(1, 3), 16) / 255;
+  const g = parseInt(clean.slice(3, 5), 16) / 255;
+  const b = parseInt(clean.slice(5, 7), 16) / 255;
+  return [r, g, b];
+}
+
 function browseCacheKey(b) {
-  return JSON.stringify([
-    b.query.trim(),
-    b.category,
-    b.sort,
-    b.page,
-    b.limit,
-    Boolean(b.hideAutomation),
-  ]);
+  return JSON.stringify([b.query.trim(), b.category, b.sort, b.page, b.limit, Boolean(b.hideAutomation)]);
 }
 
 function getCachedBrowse(b) {
@@ -540,8 +733,24 @@ function getCachedBrowse(b) {
 }
 
 function setCachedBrowse(b, data) {
-  const key = browseCacheKey(b);
-  cache.browse.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, data });
+  cache.browse.set(browseCacheKey(b), { expiresAt: Date.now() + CACHE_TTL_MS, data });
+}
+
+function loadLocalProfiles() {
+  try {
+    const raw = localStorage.getItem(PROFILES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
+
+function saveLocalProfiles() {
+  try {
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(state.profiles));
+  } catch {}
 }
 
 async function api(path, opts = {}) {
@@ -589,6 +798,157 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ---- Theme + Gold/Black WebGL with custom colors ----
+let glRaf = null;
+let glCleanup = null;
+
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  try { localStorage.setItem(THEME_KEY, t); } catch {}
+  const sel = document.getElementById("setTheme");
+  if (sel) sel.value = t;
+}
+
+function applyGlColors(primaryHex, secondaryHex) {
+  state.glPrimary = /^#[0-9a-fA-F]{6}$/.test(primaryHex || "") ? primaryHex : DEFAULT_GL_PRIMARY;
+  state.glSecondary = /^#[0-9a-fA-F]{6}$/.test(secondaryHex || "") ? secondaryHex : DEFAULT_GL_SECONDARY;
+  try {
+    localStorage.setItem(GL_PRIMARY_KEY, state.glPrimary);
+    localStorage.setItem(GL_SECONDARY_KEY, state.glSecondary);
+  } catch {}
+  const pInput = document.getElementById("setGlPrimary");
+  const sInput = document.getElementById("setGlSecondary");
+  if (pInput) pInput.value = state.glPrimary;
+  if (sInput) sInput.value = state.glSecondary;
+}
+
+function stopWebGL() {
+  if (glRaf != null) {
+    cancelAnimationFrame(glRaf);
+    glRaf = null;
+  }
+  if (glCleanup) {
+    glCleanup();
+    glCleanup = null;
+  }
+  document.body.classList.remove("webgl-on");
+}
+
+function startWebGL() {
+  stopWebGL();
+  const canvas = document.getElementById("webgl-bg");
+  if (!canvas) return false;
+  const gl = canvas.getContext("webgl", { alpha: true, antialias: false });
+  if (!gl) {
+    toast("WebGL unavailable — staying in Standard mode", "error");
+    return false;
+  }
+
+  const vsSrc = `
+    attribute vec2 a_pos;
+    void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+  `;
+  const fsSrc = `
+    precision mediump float;
+    uniform vec2 u_res;
+    uniform float u_time;
+    uniform float u_light;
+    uniform vec3 u_primary;
+    uniform vec3 u_secondary;
+    void main() {
+      vec2 uv = gl_FragCoord.xy / max(u_res, vec2(1.0));
+      float t = u_time * 0.52;
+      float waveA = sin(uv.x * 4.4 + t) * cos(uv.y * 3.5 - t * 0.85);
+      float waveB = sin((uv.x + uv.y) * 3.6 - t * 0.65);
+      float bands = 0.5 + 0.5 * sin(uv.y * 8.5 + waveA * 2.1 + t);
+      float flow = clamp((waveA * 0.5 + 0.5) * 0.55 + (waveB * 0.5 + 0.5) * 0.45, 0.0, 1.0);
+      float primaryMask = smoothstep(0.30, 0.88, flow * 0.78 + bands * 0.22);
+      float secondaryMask = smoothstep(0.25, 0.85, clamp(waveB * 0.5 + 0.5, 0.0, 1.0));
+
+      vec3 darkBlack = vec3(0.03, 0.035, 0.045);
+      vec3 lightBase = vec3(0.92, 0.94, 0.97);
+
+      vec3 darkAccent = mix(darkBlack, u_secondary * 0.65, secondaryMask * 0.75);
+      darkAccent = mix(darkAccent, u_primary * 0.85, primaryMask * 0.85);
+
+      vec3 lightAccent = mix(lightBase, mix(lightBase, u_secondary, 0.28), secondaryMask * 0.7);
+      lightAccent = mix(lightAccent, mix(lightBase, u_primary, 0.45), primaryMask * 0.75);
+
+      vec3 col = mix(darkAccent, lightAccent, u_light);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const posLoc = gl.getAttribLocation(prog, "a_pos");
+  gl.enableVertexAttribArray(posLoc);
+  gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+  const uRes = gl.getUniformLocation(prog, "u_res");
+  const uTime = gl.getUniformLocation(prog, "u_time");
+  const uLight = gl.getUniformLocation(prog, "u_light");
+  const uPrimary = gl.getUniformLocation(prog, "u_primary");
+  const uSecondary = gl.getUniformLocation(prog, "u_secondary");
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const start = performance.now();
+  function frame(now) {
+    const isLight = document.documentElement.getAttribute("data-theme") === "light" ? 1.0 : 0.0;
+    const [pr, pg, pb] = hexToRgb01(state.glPrimary, DEFAULT_GL_PRIMARY);
+    const [sr, sg, sb] = hexToRgb01(state.glSecondary, DEFAULT_GL_SECONDARY);
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform1f(uTime, (now - start) / 1000);
+    gl.uniform1f(uLight, isLight);
+    gl.uniform3f(uPrimary, pr, pg, pb);
+    gl.uniform3f(uSecondary, sr, sg, sb);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    glRaf = requestAnimationFrame(frame);
+  }
+  glRaf = requestAnimationFrame(frame);
+  document.body.classList.add("webgl-on");
+  glCleanup = () => window.removeEventListener("resize", resize);
+  return true;
+}
+
+function applyRenderMode(mode) {
+  const m = mode === "webgl" ? "webgl" : "standard";
+  try { localStorage.setItem(RENDER_KEY, m); } catch {}
+  const sel = document.getElementById("setRenderMode");
+  if (sel) sel.value = m;
+  if (m === "webgl") {
+    if (!startWebGL()) {
+      try { localStorage.setItem(RENDER_KEY, "standard"); } catch {}
+      if (sel) sel.value = "standard";
+    }
+  } else {
+    stopWebGL();
+  }
+}
+
 function switchView(view) {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
@@ -601,8 +961,14 @@ function switchView(view) {
   if (view === "browse") { loadCategories(); loadBrowse(); }
   if (view === "updates") loadUpdates();
   if (view === "conflicts") loadConflicts();
-  if (view === "profiles") loadProfiles();
+  if (view === "profiles") { loadInstalled(); loadProfiles(); }
   if (view === "settings") loadSettings();
+}
+
+function updateCountsFooter() {
+  const total = state.installed.length;
+  const enabled = state.installed.filter(m => m.enabled).length;
+  document.getElementById("statusCounts").textContent = `${total} installed · ${enabled} enabled`;
 }
 
 async function loadStatus() {
@@ -613,8 +979,8 @@ async function loadStatus() {
       `${s.installed_count} installed · ${s.enabled_count} enabled`;
     document.getElementById("statusApi").textContent =
       s.api_key_set ? "API key: configured (120/min)" : "API: anonymous (15/min)";
-  } catch (e) {
-    document.getElementById("statusCounts").textContent = "status error";
+  } catch {
+    updateCountsFooter();
   }
 }
 
@@ -649,7 +1015,7 @@ async function loadInstalled() {
     state.installed = data.items || [];
     renderInstalled();
     if (document.getElementById("view-browse").classList.contains("active")) {
-      renderBrowse();
+      renderBrowse(Boolean(getCachedBrowse(state.browse)));
     }
     loadStatus();
   } catch (e) {
@@ -675,11 +1041,26 @@ function modImageHtml(m) {
     </div>`;
 }
 
+function updateInstalledToggleButton(items) {
+  const btn = document.getElementById("installedToggleAllBtn");
+  if (!btn) return;
+  if (!items.length) {
+    btn.textContent = "Disable all";
+    btn.disabled = true;
+    return;
+  }
+  const anyEnabled = items.some(m => m.enabled);
+  btn.textContent = anyEnabled ? "Disable all" : "Enable all";
+  btn.disabled = false;
+}
+
 function renderInstalled() {
   const grid = document.getElementById("installedGrid");
   const items = state.installed;
   document.getElementById("installedHint").textContent =
     items.length ? `${items.length} mods on disk` : "";
+  updateInstalledToggleButton(items);
+
   if (!items.length) {
     grid.innerHTML = `<div class="empty">No mods found in the configured folders. Set your game folder in Settings or install one from Browse Repo.</div>`;
     return;
@@ -703,11 +1084,11 @@ function renderInstalled() {
           </div>
           ${outdated ? `<div class="muted" style="font-size:.78rem">Update available: ${esc(upd.latest_version)}</div>` : ""}
           <div class="card-actions">
-            <button class="btn small ${m.enabled ? "ghost" : "primary"}" data-act="toggle" data-fn="${esc(m.filename)}">
+            <button class="btn small ${m.enabled ? "ghost" : "primary"}" type="button" data-act="toggle" data-fn="${esc(m.filename)}">
               ${m.enabled ? "Disable" : "Enable"}
             </button>
-            ${outdated ? `<button class="btn small primary" data-act="update" data-fn="${esc(m.filename)}">Update</button>` : ""}
-            <button class="btn small danger" data-act="delete" data-fn="${esc(m.filename)}">Delete</button>
+            ${outdated ? `<button class="btn small primary" type="button" data-act="update" data-fn="${esc(m.filename)}">Update</button>` : ""}
+            <button class="btn small danger" type="button" data-act="delete" data-fn="${esc(m.filename)}">Delete</button>
           </div>
         </div>
       </div>`;
@@ -715,30 +1096,30 @@ function renderInstalled() {
 }
 
 // ---------- Browse ----------
+async function fetchBrowsePage(paramsObj, force = false) {
+  if (!force) {
+    const cached = getCachedBrowse(paramsObj);
+    if (cached) return { data: cached, fromCache: true };
+  }
+  const params = new URLSearchParams({
+    query: paramsObj.query.trim(),
+    category: paramsObj.category,
+    sort: paramsObj.sort,
+    page: String(paramsObj.page),
+    limit: String(paramsObj.limit),
+    hide_automation: String(paramsObj.hideAutomation),
+  });
+  const data = await api("/api/browse?" + params.toString());
+  setCachedBrowse(paramsObj, data);
+  return { data, fromCache: false };
+}
+
 async function loadBrowse(force = false) {
   const b = state.browse;
-  if (!force) {
-    const cached = getCachedBrowse(b);
-    if (cached) {
-      state.browseData = cached;
-      renderBrowse(true);
-      return;
-    }
-  }
-
-  const params = new URLSearchParams({
-    query: b.query.trim(),
-    category: b.category,
-    sort: b.sort,
-    page: String(b.page),
-    limit: String(b.limit),
-    hide_automation: String(b.hideAutomation),
-  });
   try {
-    const data = await api("/api/browse?" + params.toString());
+    const { data, fromCache } = await fetchBrowsePage(b, force);
     state.browseData = data;
-    setCachedBrowse(b, data);
-    renderBrowse(false);
+    renderBrowse(fromCache);
   } catch (e) {
     toast("Browse failed: " + e.message, "error");
     state.browseData = { items: [], total: 0, page: 1, limit: b.limit };
@@ -749,8 +1130,7 @@ async function loadBrowse(force = false) {
 function getInstalledRepoIds() {
   const ids = new Set();
   for (const m of state.installed) {
-    const rid = m.repo_id ?? m.resource_id ?? m.mod_id;
-    if (rid != null) ids.add(String(rid));
+    if (m.mod_id != null) ids.add(String(m.mod_id));
   }
   return ids;
 }
@@ -783,8 +1163,8 @@ function renderBrowse(fromCache = false) {
               ${isInstalled ? `<span class="pill installed">Installed</span>` : ""}
             </div>
             <div class="card-actions">
-              <button class="btn small ghost" data-act="details" data-id="${m.id}">Details</button>
-              <button class="btn small ${isInstalled ? "ghost" : "primary"}" data-act="install" data-id="${m.id}">
+              <button class="btn small ghost" type="button" data-act="details" data-id="${m.id}">Details</button>
+              <button class="btn small ${isInstalled ? "ghost" : "primary"}" type="button" data-act="install" data-id="${m.id}">
                 ${isInstalled ? "Reinstall" : "Install"}
               </button>
             </div>
@@ -820,8 +1200,8 @@ async function openModDetails(modId) {
       ${shots ? `<div class="shots">${shots}</div>` : ""}
       <p class="muted" style="font-size:.82rem">Mod page: <a href="${esc(mod.mod_url)}" target="_blank" rel="noopener">beamng.com</a>${d.download_url ? ` · <a href="${esc(d.download_url)}" target="_blank" rel="noopener">direct .zip link</a>` : ""}</p>
       <div class="toolbar" style="margin-bottom:0">
-        <button class="btn primary" onclick="startInstall(${mod.id});closeModal()">Install mod</button>
-        <button class="btn" onclick="closeModal()">Close</button>
+        <button class="btn primary" type="button" onclick="startInstall(${mod.id});closeModal()">Install mod</button>
+        <button class="btn" type="button" onclick="closeModal()">Close</button>
       </div>
     `);
   } catch (e) {
@@ -872,9 +1252,43 @@ async function startInstall(modId) {
     if (result) {
       toast(`Installed ${result.title || result.filename}`, "ok");
       await loadInstalled();
+      return result.filename || null;
     }
   } catch (e) {
     toast("Install failed: " + e.message, "error", 5000);
+  }
+  return null;
+}
+
+async function installIntoProfile(modId, profileName) {
+  const beforeFiles = new Set(state.installed.map(m => m.filename));
+  const beforeByModId = new Map(
+    state.installed.filter(m => m.mod_id != null).map(m => [String(m.mod_id), m.filename])
+  );
+
+  let filename = await startInstall(modId);
+  if (!filename) {
+    const newlyAdded = state.installed.find(m => !beforeFiles.has(m.filename));
+    filename = newlyAdded?.filename || beforeByModId.get(String(modId)) || null;
+  }
+  if (!filename || !profileName) return;
+
+  const prof = state.profiles.find(p => p.name === profileName);
+  if (prof) {
+    if (!Array.isArray(prof.mods)) prof.mods = [];
+    if (!prof.mods.includes(filename)) prof.mods.push(filename);
+    prof.count = prof.mods.length;
+    saveLocalProfiles();
+    try {
+      await api("/api/profiles", { method: "POST", body: { name: prof.name, mods: prof.mods } });
+    } catch {}
+    toast(`Added ${filename} to "${profileName}"`, "ok");
+    if (document.getElementById("view-profiles").classList.contains("active")) {
+      renderProfiles();
+    }
+    if (document.getElementById("modal").classList.contains("open") && state.profilePicker.profileName === profileName) {
+      renderProfilePickerBody();
+    }
   }
 }
 
@@ -930,7 +1344,7 @@ function renderUpdates() {
           ${esc(m.filename)} · local v${esc(m.version || "?")} → latest v${esc(m.latest_version || "?")}
         </div>
       </div>
-      <button class="btn small primary" data-act="update" data-fn="${esc(m.filename)}">Update</button>
+      <button class="btn small primary" type="button" data-act="update" data-fn="${esc(m.filename)}">Update</button>
     </div>
   `).join("");
 }
@@ -967,28 +1381,286 @@ async function loadProfiles() {
   const root = document.getElementById("profilesList");
   try {
     const data = await api("/api/profiles");
-    state.profiles = data.profiles || [];
-    if (!state.profiles.length) {
-      root.innerHTML = `<div class="empty">No profiles yet. Save the current enabled mods as a profile above.</div>`;
-      return;
-    }
-    root.innerHTML = state.profiles.map(p => `
+    const localMap = new Map(loadLocalProfiles().map(p => [p.name, p.mods || []]));
+    state.profiles = (data.profiles || []).map(p => {
+      const mods = Array.isArray(p.mods) ? p.mods : (localMap.get(p.name) || []);
+      return {
+        name: p.name,
+        mods,
+        count: mods.length || Number(p.count || 0),
+      };
+    });
+    saveLocalProfiles();
+  } catch {
+    state.profiles = loadLocalProfiles();
+  }
+  renderProfiles();
+}
+
+function renderProfiles() {
+  const root = document.getElementById("profilesList");
+  if (!state.profiles.length) {
+    root.innerHTML = `<div class="empty">No profiles yet. Save the current enabled mods as a profile above.</div>`;
+    return;
+  }
+  root.innerHTML = state.profiles.map(p => {
+    const modList = Array.isArray(p.mods) ? p.mods : [];
+    const displayCount = modList.length || Number(p.count || 0);
+    return `
       <div class="row">
         <div class="grow">
           <div style="font-weight:700">${esc(p.name)}</div>
-          <div class="muted" style="font-size:.82rem">${p.count} mods enabled</div>
+          <div class="muted" style="font-size:.82rem">
+            ${displayCount} mods in profile${modList.length ? ": " + esc(modList.join(", ")) : ""}
+          </div>
         </div>
-        <button class="btn small primary" data-act="apply-profile" data-name="${esc(p.name)}">Apply</button>
-        <button class="btn small danger" data-act="delete-profile" data-name="${esc(p.name)}">Delete</button>
+        <button class="btn small primary" type="button" data-act="apply-profile" data-name="${esc(p.name)}">Apply</button>
+        <button class="btn small" type="button" data-act="edit-profile" data-name="${esc(p.name)}">Manage &amp; download</button>
+        <button class="btn small danger" type="button" data-act="delete-profile" data-name="${esc(p.name)}">Delete</button>
       </div>
-    `).join("");
+    `;
+  }).join("");
+}
+
+async function applyProfileAuto(name) {
+  const prof = state.profiles.find(p => p.name === name);
+  const targetList = prof && Array.isArray(prof.mods) ? prof.mods : [];
+  const targetSet = new Set(targetList);
+  const autoToggle = document.getElementById("profileAutoToggle")?.checked ?? true;
+
+  try {
+    await api("/api/profiles/apply", {
+      method: "POST",
+      body: { name, mods: targetList, auto_toggle: autoToggle },
+    });
+    await loadInstalled();
   } catch (e) {
-    root.innerHTML = `<div class="empty">Failed to load profiles: ${esc(e.message)}</div>`;
+    toast("Apply failed: " + e.message, "error");
+    return;
   }
+
+  if (autoToggle && state.installed.length) {
+    const toEnable = state.installed.filter(m => targetSet.has(m.filename) && !m.enabled);
+    const toDisable = state.installed.filter(m => !targetSet.has(m.filename) && m.enabled);
+    try {
+      for (const m of toEnable) {
+        await api("/api/enable", { method: "POST", body: { filename: m.filename } });
+      }
+      for (const m of toDisable) {
+        await api("/api/disable", { method: "POST", body: { filename: m.filename } });
+      }
+      if (toEnable.length || toDisable.length) {
+        await loadInstalled();
+      }
+    } catch {}
+  }
+
+  toast(`Applied "${name}"${autoToggle ? " and synced enabled mods" : ""}`, "ok");
+}
+
+async function loadProfilePickerRepo(force = false) {
+  const pk = state.profilePicker;
+  try {
+    const { data } = await fetchBrowsePage(pk, force);
+    pk.items = data.items || [];
+    pk.total = data.total || 0;
+  } catch (e) {
+    pk.items = [];
+    pk.total = 0;
+    toast("Failed to load repo mods: " + e.message, "error");
+  }
+  renderProfilePickerBody();
+}
+
+function renderProfilePickerBody() {
+  const pk = state.profilePicker;
+  const prof = state.profiles.find(p => p.name === pk.profileName);
+  if (!prof) return;
+
+  const selectedSet = new Set(Array.isArray(prof.mods) ? prof.mods : []);
+  const installedIds = getInstalledRepoIds();
+  const installedByModId = new Map(
+    state.installed.filter(m => m.mod_id != null).map(m => [String(m.mod_id), m.filename])
+  );
+
+  const installedChoices = state.installed.length
+    ? state.installed.map(m => `
+        <div class="check-item">
+          <label>
+            <input type="checkbox" class="prof-mod-cb" value="${esc(m.filename)}" ${selectedSet.has(m.filename) ? "checked" : ""}>
+            <span>${esc(m.title)} <span class="muted">(${esc(m.filename)})</span></span>
+          </label>
+          <span class="pill ${m.enabled ? "on" : "off"}">${m.enabled ? "Enabled" : "Disabled"}</span>
+        </div>
+      `).join("")
+    : `<div class="muted">No installed mods in your folders yet. Use the Browse Repo downloader below to install one into this profile.</div>`;
+
+  const catOptions = ['<option value="">All categories</option>']
+    .concat(state.categories.map(c =>
+      `<option value="${esc(c.category)}" ${pk.category === c.category ? "selected" : ""}>${esc(c.category)} (${c.count})</option>`
+    )).join("");
+
+  const repoCardsHtml = pk.items.length
+    ? pk.items.map(m => {
+        const isInstalled = installedIds.has(String(m.id));
+        const mappedFilename = installedByModId.get(String(m.id));
+        const alreadyInProfile = mappedFilename ? selectedSet.has(mappedFilename) : false;
+        return `
+          <div class="card">
+            ${modImageHtml(m)}
+            <div class="card-body">
+              <div class="card-title" title="${esc(m.title)}">${esc(m.title)}</div>
+              <div class="card-author">by ${esc(m.author)}</div>
+              <div class="badges">
+                <span class="pill info">${esc(m.category || "mod")}</span>
+                <span class="pill">↓ ${Number(m.downloads || 0).toLocaleString()}</span>
+                ${isInstalled ? `<span class="pill installed">Installed</span>` : ""}
+                ${alreadyInProfile ? `<span class="pill on">In profile</span>` : ""}
+              </div>
+              <div class="card-actions">
+                <button class="btn small primary" type="button" data-pk-dl="${m.id}">
+                  ${alreadyInProfile ? "Re-download" : "Download to profile"}
+                </button>
+              </div>
+            </div>
+          </div>`;
+      }).join("")
+    : `<div class="empty">No matching mods found in repo.</div>`;
+
+  const maxPage = Math.max(1, Math.ceil((pk.total || 0) / pk.limit));
+
+  showModal(`
+    <h2 style="margin:0 0 4px;color:var(--accent)">${esc(prof.name)}</h2>
+    <div class="muted" style="font-size:.84rem">Pick from installed mods or browse and download mods straight into this profile.</div>
+
+    <div class="checklist" id="profileModChecklist">
+      ${installedChoices}
+    </div>
+    <div class="toolbar" style="margin-bottom:14px">
+      <button class="btn primary" type="button" id="saveProfileModsBtn">Save selected mods</button>
+      <button class="btn" type="button" id="profileToggleAllBtn">Disable all</button>
+      <button class="btn" type="button" onclick="closeModal()">Close</button>
+    </div>
+
+    <div class="picker-section">
+      <h3 style="margin:0 0 10px;font-size:1rem">Download from Repo into "${esc(prof.name)}"</h3>
+      <div class="toolbar">
+        <input id="pkQuery" class="grow" placeholder="Search repo mods..." value="${esc(pk.query)}">
+        <select id="pkCategory">${catOptions}</select>
+        <select id="pkSort">
+          <option value="newest" ${pk.sort === "newest" ? "selected" : ""}>Newest</option>
+          <option value="downloads" ${pk.sort === "downloads" ? "selected" : ""}>Most downloaded</option>
+        </select>
+        <label class="check-pill muted">
+          <input type="checkbox" id="pkHideAutomation" ${pk.hideAutomation ? "checked" : ""}>
+          <span>Hide automation</span>
+        </label>
+        <button class="btn primary small" type="button" id="pkSearchBtn">Search</button>
+      </div>
+      <div class="picker-grid" id="pkGrid">
+        ${repoCardsHtml}
+      </div>
+      <div class="pager" style="margin-top:12px">
+        <button class="btn small" type="button" id="pkPrev" ${pk.page <= 1 ? "disabled" : ""}>Prev</button>
+        <span class="muted">Page ${pk.page} · ${pk.total} results</span>
+        <button class="btn small" type="button" id="pkNext" ${pk.page >= maxPage ? "disabled" : ""}>Next</button>
+      </div>
+    </div>
+  `);
+
+  const updateProfileToggleBtn = () => {
+    const cbs = [...document.querySelectorAll("#profileModChecklist .prof-mod-cb")];
+    const anyChecked = cbs.some(cb => cb.checked);
+    const btn = document.getElementById("profileToggleAllBtn");
+    if (!btn) return;
+    btn.textContent = anyChecked ? "Disable all" : "Enable all";
+    btn.disabled = cbs.length === 0;
+  };
+
+  document.querySelectorAll("#profileModChecklist .prof-mod-cb").forEach(cb => {
+    cb.addEventListener("change", updateProfileToggleBtn);
+  });
+
+  document.getElementById("profileToggleAllBtn")?.addEventListener("click", () => {
+    const cbs = [...document.querySelectorAll("#profileModChecklist .prof-mod-cb")];
+    if (!cbs.length) return;
+    const anyChecked = cbs.some(cb => cb.checked);
+    const next = !anyChecked;
+    cbs.forEach(cb => { cb.checked = next; });
+    updateProfileToggleBtn();
+  });
+
+  updateProfileToggleBtn();
+
+  document.getElementById("saveProfileModsBtn")?.addEventListener("click", async () => {
+    const chosen = [...document.querySelectorAll(".prof-mod-cb:checked")].map(el => el.value);
+    prof.mods = chosen;
+    prof.count = chosen.length;
+    saveLocalProfiles();
+    try {
+      await api("/api/profiles", { method: "POST", body: { name: prof.name, mods: chosen } });
+    } catch {}
+    renderProfiles();
+    closeModal();
+    toast(`Saved ${chosen.length} mods in "${prof.name}"`, "ok");
+  });
+
+  const applyPkFilters = () => {
+    pk.query = document.getElementById("pkQuery")?.value || "";
+    pk.category = document.getElementById("pkCategory")?.value || "";
+    pk.sort = document.getElementById("pkSort")?.value || "newest";
+    pk.hideAutomation = Boolean(document.getElementById("pkHideAutomation")?.checked);
+    pk.page = 1;
+    loadProfilePickerRepo(false);
+  };
+
+  document.getElementById("pkSearchBtn")?.addEventListener("click", applyPkFilters);
+  document.getElementById("pkQuery")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") applyPkFilters();
+  });
+  document.getElementById("pkCategory")?.addEventListener("change", applyPkFilters);
+  document.getElementById("pkSort")?.addEventListener("change", applyPkFilters);
+  document.getElementById("pkHideAutomation")?.addEventListener("change", applyPkFilters);
+  document.getElementById("pkPrev")?.addEventListener("click", () => {
+    pk.page = Math.max(1, pk.page - 1);
+    loadProfilePickerRepo(false);
+  });
+  document.getElementById("pkNext")?.addEventListener("click", () => {
+    pk.page += 1;
+    loadProfilePickerRepo(false);
+  });
+
+  document.getElementById("pkGrid")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-pk-dl]");
+    if (!btn) return;
+    const modId = Number(btn.dataset.pkDl);
+    btn.disabled = true;
+    await installIntoProfile(modId, prof.name);
+  });
+}
+
+async function openEditProfileModal(name) {
+  const prof = state.profiles.find(p => p.name === name);
+  if (!prof) return;
+  await loadCategories(false);
+  state.profilePicker = {
+    profileName: name,
+    query: state.browse.query,
+    category: state.browse.category,
+    sort: state.browse.sort,
+    page: 1,
+    limit: 12,
+    hideAutomation: state.browse.hideAutomation,
+    items: [],
+    total: 0,
+  };
+  showModal(`<div class="empty">Loading mods and repository catalog...</div>`);
+  await loadProfilePickerRepo(false);
 }
 
 // ---------- Settings ----------
 async function loadSettings() {
+  applyGlColors(state.glPrimary, state.glSecondary);
   try {
     const s = await api("/api/settings");
     document.getElementById("setGameDir").value = s.game_dir || "";
@@ -1004,6 +1676,12 @@ async function loadSettings() {
 }
 
 async function saveSettings() {
+  applyTheme(document.getElementById("setTheme").value);
+  applyGlColors(
+    document.getElementById("setGlPrimary").value,
+    document.getElementById("setGlSecondary").value
+  );
+  applyRenderMode(document.getElementById("setRenderMode").value);
   try {
     await api("/api/settings", {
       method: "POST",
@@ -1030,6 +1708,34 @@ document.querySelectorAll(".nav-btn").forEach(btn => {
 document.getElementById("installedRefreshBtn").addEventListener("click", loadInstalled);
 document.getElementById("checkUpdatesBtn").addEventListener("click", loadUpdates);
 
+document.getElementById("installedToggleAllBtn").addEventListener("click", async () => {
+  const btn = document.getElementById("installedToggleAllBtn");
+  const anyEnabled = state.installed.some(m => m.enabled);
+  const targetEnable = !anyEnabled;
+  const targets = state.installed.filter(m => targetEnable ? !m.enabled : m.enabled);
+  if (!targets.length) return;
+
+  const endpoint = targetEnable ? "/api/enable" : "/api/disable";
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = targetEnable ? "Enabling..." : "Disabling...";
+
+  let changed = 0;
+  try {
+    for (const m of targets) {
+      await api(endpoint, { method: "POST", body: { filename: m.filename } });
+      changed++;
+    }
+    toast(`${targetEnable ? "Enabled" : "Disabled"} ${changed} mod(s)`, "ok");
+  } catch (e) {
+    toast(`Stopped after ${changed}: ${e.message}`, "error");
+  }
+
+  await loadInstalled();
+  btn.disabled = false;
+  if (!state.installed.length) btn.textContent = oldLabel;
+});
+
 document.getElementById("installedGrid").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
@@ -1053,7 +1759,15 @@ document.getElementById("installedGrid").addEventListener("click", async (e) => 
   }
 });
 
-// Browse controls
+const apiKeyInput = document.getElementById("setApiKey");
+const toggleApiKeyBtn = document.getElementById("toggleApiKeyBtn");
+
+toggleApiKeyBtn?.addEventListener("click", () => {
+  const isHidden = apiKeyInput.type === "password";
+  apiKeyInput.type = isHidden ? "text" : "password";
+  toggleApiKeyBtn.textContent = isHidden ? "Hide" : "Show";
+});
+
 function applyBrowseFilters() {
   state.browse.query = document.getElementById("browseQuery").value;
   state.browse.category = document.getElementById("browseCategory").value;
@@ -1074,7 +1788,6 @@ document.getElementById("browseQuery").addEventListener("keydown", (e) => {
 document.getElementById("browseCategory").addEventListener("change", applyBrowseFilters);
 document.getElementById("browseSort").addEventListener("change", applyBrowseFilters);
 document.getElementById("browseHideAutomation").addEventListener("change", applyBrowseFilters);
-
 document.getElementById("browsePrev").addEventListener("click", () => {
   state.browse.page = Math.max(1, state.browse.page - 1);
   loadBrowse(false);
@@ -1109,12 +1822,23 @@ document.getElementById("conflictsRefreshBtn").addEventListener("click", loadCon
 document.getElementById("profileSaveBtn").addEventListener("click", async () => {
   const name = document.getElementById("profileName").value.trim();
   if (!name) return toast("Enter a profile name", "error");
+  const enabledMods = state.installed.filter(m => m.enabled).map(m => m.filename);
+  const existing = state.profiles.find(p => p.name === name);
+  if (existing) {
+    existing.mods = enabledMods;
+    existing.count = enabledMods.length;
+  } else {
+    state.profiles.push({ name, mods: enabledMods, count: enabledMods.length });
+  }
+  saveLocalProfiles();
   try {
-    await api("/api/profiles", { method: "POST", body: { name } });
-    document.getElementById("profileName").value = "";
-    toast("Profile saved", "ok");
-    loadProfiles();
-  } catch (e) { toast(e.message, "error"); }
+    await api("/api/profiles", { method: "POST", body: { name, mods: enabledMods } });
+  } catch (e) {
+    return toast(e.message, "error");
+  }
+  document.getElementById("profileName").value = "";
+  toast("Profile saved", "ok");
+  renderProfiles();
 });
 
 document.getElementById("profilesList").addEventListener("click", async (e) => {
@@ -1124,15 +1848,32 @@ document.getElementById("profilesList").addEventListener("click", async (e) => {
   const name = btn.dataset.name;
   try {
     if (act === "apply-profile") {
-      await api("/api/profiles/apply", { method: "POST", body: { name } });
-      toast(`Applied profile: ${name}`, "ok");
-      loadInstalled();
+      await applyProfileAuto(name);
+    } else if (act === "edit-profile") {
+      await openEditProfileModal(name);
     } else if (act === "delete-profile") {
       if (!confirm(`Delete profile ${name}?`)) return;
-      await api("/api/profiles/" + encodeURIComponent(name), { method: "DELETE" });
-      loadProfiles();
+      state.profiles = state.profiles.filter(p => p.name !== name);
+      saveLocalProfiles();
+      try {
+        await api("/api/profiles/" + encodeURIComponent(name), { method: "DELETE" });
+      } catch {}
+      renderProfiles();
     }
   } catch (err) { toast(err.message, "error"); }
+});
+
+document.getElementById("setTheme").addEventListener("change", (e) => applyTheme(e.target.value));
+document.getElementById("setRenderMode").addEventListener("change", (e) => applyRenderMode(e.target.value));
+document.getElementById("setGlPrimary").addEventListener("input", (e) => {
+  applyGlColors(e.target.value, state.glSecondary);
+});
+document.getElementById("setGlSecondary").addEventListener("input", (e) => {
+  applyGlColors(state.glPrimary, e.target.value);
+});
+document.getElementById("resetGlColorsBtn").addEventListener("click", () => {
+  applyGlColors(DEFAULT_GL_PRIMARY, DEFAULT_GL_SECONDARY);
+  toast("Reset WebGL shader to Gold & Black", "ok");
 });
 
 document.getElementById("settingsSaveBtn").addEventListener("click", saveSettings);
@@ -1152,7 +1893,54 @@ document.getElementById("exportBtn").addEventListener("click", () => {
   window.open("/api/export", "_blank");
 });
 
+const importBtn = document.getElementById("importBtn");
+const importFileInput = document.getElementById("importFileInput");
+
+importBtn?.addEventListener("click", () => {
+  if (importFileInput) {
+    importFileInput.value = "";
+    importFileInput.click();
+  }
+});
+
+importFileInput?.addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const res = await api("/api/import", {
+      method: "POST",
+      body: { data: parsed, merge: true, apply_paths: false },
+    });
+    toast(
+      `Imported ${res.profiles_count ?? 0} profiles and ${res.installed_meta_count ?? 0} mod records`,
+      "ok"
+    );
+    await loadStatus();
+    await loadInstalled();
+    await loadProfiles();
+  } catch (err) {
+    toast("Import failed: " + err.message, "error", 5000);
+  }
+});
+
 document.addEventListener("DOMContentLoaded", () => {
+  let savedTheme = "dark";
+  let savedMode = "standard";
+  let savedPrimary = DEFAULT_GL_PRIMARY;
+  let savedSecondary = DEFAULT_GL_SECONDARY;
+  try {
+    savedTheme = localStorage.getItem(THEME_KEY) || "dark";
+    savedMode = localStorage.getItem(RENDER_KEY) || "standard";
+    savedPrimary = localStorage.getItem(GL_PRIMARY_KEY) || DEFAULT_GL_PRIMARY;
+    savedSecondary = localStorage.getItem(GL_SECONDARY_KEY) || DEFAULT_GL_SECONDARY;
+  } catch {}
+  state.glPrimary = savedPrimary;
+  state.glSecondary = savedSecondary;
+  applyTheme(savedTheme);
+  applyRenderMode(savedMode);
+  state.profiles = loadLocalProfiles();
   loadStatus();
   loadCategories();
   switchView("installed");
