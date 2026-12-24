@@ -78,6 +78,10 @@ class InstallBody(BaseModel):
 class FilenameBody(BaseModel):
     filename: str
 
+class ImportBody(BaseModel):
+    data: dict
+    merge: bool = True
+    apply_paths: bool = False
 
 class SettingsBody(BaseModel):
     game_dir: Optional[str] = None
@@ -180,6 +184,22 @@ def api_disable(body: FilenameBody, _=Depends(require_token)):
         raise _api_error(e)
     return {"ok": True}
 
+@app.post("/api/enable-all")
+def api_enable_all(_=Depends(require_token)):
+    try:
+        res = svc.enable_all_mods()
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True, **res}
+
+
+@app.post("/api/disable-all")
+def api_disable_all(_=Depends(require_token)):
+    try:
+        res = svc.disable_all_mods()
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True, **res}
 
 @app.post("/api/delete")
 def api_delete(body: FilenameBody, _=Depends(require_token)):
@@ -414,6 +434,17 @@ def api_export():
         headers={"Content-Disposition": 'attachment; filename="modpaddock-export.json"'},
     )
 
+@app.post("/api/import")
+def api_import(body: ImportBody, _=Depends(require_token)):
+    try:
+        res = svc.import_data(body.data, merge=body.merge, apply_paths=body.apply_paths)
+        if body.apply_paths:
+            reset_client()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise _api_error(e)
+    return res
 
 def launch(port: int = 8765, open_browser: bool = True) -> None:
     svc.bootstrap()
