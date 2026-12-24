@@ -1,6 +1,6 @@
 [project]
 name = "modpaddock"
-version = "1.9.0"
+version = "1.9.1"
 description = "Local FastAPI + web UI mod manager for BeamNG.drive"
 requires-python = ">=3.11"
 dependencies = [
