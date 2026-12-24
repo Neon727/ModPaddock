@@ -5,41 +5,73 @@
 <h1 align="center">ModPaddock</h1>
 
 <p align="center">
-  A desktop GUI for discovering and managing BeamNG mods.<br>
+  A local web/desktop mod manager for discovering and managing BeamNG.drive mods.<br>
   Powered by the <a href="https://beamng-api.neondoesstuff.com">BeamNG Mod Index API</a> Python SDK.
 </p>
 
 ---
 
-ModPaddock uses the BeamNG Python SDK for mod search, metadata, downloads, and update checks.
+ModPaddock runs a local FastAPI server and browser UI backed by the BeamNG Python SDK (`beamng_api`) for mod search, metadata, downloads, and update checks, with local state and history stored on disk.
 
 ## Features
 
-- Search the BeamNG Mod Index and browse mod details.
-- Install mods directly into your BeamNG mods folder.
-- Keep a local library of installed mods and their tracked versions.
-- Check for updates and update an individual mod or the whole library.
-- Choose your BeamNG mods directory in the app.
+- **Browse & Search Repo:** Search mods, filter by category, sort by newest or most downloaded, hide Automation mods by default, inspect screenshots and tags, and install or reinstall `.zip` mods with live job progress.
+- **Installed Library Management:** Scan active mod buckets (`mods/`, `repo/`, `multiplayer/`, `multiplayser/`) and disabled mod folders, enable/disable individual mods or all mods at once, flag potentially risky archive extensions (`.exe`, `.dll`, `.py`, `.js`, etc.), and move deleted mods to ModPaddock's trash folder.
+- **Archive Metadata & Update Checks:** Read `info.json` inside mod archives alongside tracked state metadata, and check installed repository mods for newer versions.
+- **Conflict Detection:** Compare file paths across enabled mod `.zip` archives while ignoring common non-asset files (`info.json`, `.ds_store`, `README`, `CHANGELOG`, `LICENSE`, and `__macosx/`).
+- **Profiles:** Save enabled mod sets as named profiles, apply profiles with optional automatic enable/disable syncing, and manage or download mods into a profile.
+- **Theme, WebGL Shader & Backup/Restore:** Switch between Dark and Light themes, toggle Standard or animated WebGL background rendering with customizable primary/secondary wave colors, auto-detect BeamNG folders, configure an optional `BEAMNG_API_KEY` (120 req/min vs 15/min anonymous), and export/import JSON backups.
+
+## Preview
+
+### Installed
+![Installed mods view](preview/demo-installed.png)
+
+### Profiles
+![Profiles view](preview/demo-profiles.png)
+
+### Browse Repo
+![Repository browser view](preview/demo-repo.png)
+
+### Settings
+![Settings view](preview/demo-settings.png)
+
+### WebGL Shader
+![WebGL Demo](preview/demo-webgl.gif)
 
 ## Requirements and launch
 
-Python 3.10 or later and Tkinter (included with most Python installations) are required.
+Python 3.10 or later is required.
 
 ```bash
 python -m pip install -e .
 modpaddock
 ```
 
-You can optionally set `BEAMNG_API_KEY` before starting the app to use your API key and higher API rate limits. On Windows, for example:
+```bash
+pip install modpaddock
+modpaddock
+```
+
+Optional CLI flags and environment variables:
+
+```bash
+modpaddock --port 8765 --no-browser
+```
 
 ```powershell
 $env:BEAMNG_API_KEY = "your-api-key"
 modpaddock
 ```
 
-## First launch
+## First launch & data storage
 
-On first launch, ModPaddock suggests the usual BeamNG user mods folder. Use **Browse…** to select the correct folder for your installation before downloading. The app stores its library manifest in that folder as `modpaddock.json`.
+On startup, ModPaddock bootstraps and attempts to auto-detect your BeamNG.drive game and `mods/` folders. You can adjust the game folder, active mods folder, disabled mods folder, and API key anytime in **Settings**.
+
+Persistent app data is stored under your user config directory (`ModPaddock/`):
+- `state.json` — configured paths, API key, profiles, installed mod metadata, and WebGL settings
+- `history.jsonl` — action history log
+- `trash/` — removed `.zip` archives
 
 ## Related projects
 
