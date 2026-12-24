@@ -8,16 +8,47 @@
 <style>
   * { box-sizing: border-box; }
   :root {
-    --bg: #0f1115; --panel: #181d26; --panel2: #1a202a; --border: #2a3342;
-    --text: #e6edf3; --muted: #8b95a5; --accent: #F0C040; --green: #4caf50;
-    --red: #ef4444; --blue: #3b82f6; --yellow: #f59e0b;
+    --bg: #0f1115;
+    --panel: #181d26;
+    --panel2: #1a202a;
+    --surface-glass: rgba(18, 22, 30, 0.88);
+    --border: #2a3342;
+    --border-hover: #3b495e;
+    --text: #e6edf3;
+    --muted: #8b95a5;
+    --accent: #F0C040;
+    --accent-hover: #e3b53b;
+    --green: #4caf50;
+    --red: #ef4444;
+    --blue: #3b82f6;
+    --yellow: #f59e0b;
+    --radius-lg: 14px;
+    --radius-md: 12px;
+    --radius-sm: 8px;
   }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  a { color: var(--accent); }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
   .app { display: flex; height: 100vh; overflow: hidden; }
-  .sidebar { width: 220px; background: #12161e; border-right: 1px solid var(--border);
-    padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+
+  .sidebar {
+    width: 224px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(10px);
+    border-right: 1px solid var(--border);
+    padding: 18px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 0;
+  }
   .brand {
     display: flex;
     align-items: center;
@@ -26,6 +57,7 @@
     font-weight: 800;
     font-size: 1.25rem;
     padding: 4px 10px 16px;
+    letter-spacing: -0.01em;
   }
   .brand-logo {
     width: 28px;
@@ -34,23 +66,71 @@
     border-radius: 6px;
     display: block;
   }
-  .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent;
-    border: none; color: var(--muted); padding: 10px 12px; border-radius: 8px; cursor: pointer;
-    font-size: .95rem; text-align: left; }
+  .nav-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: .95rem;
+    text-align: left;
+    transition: background .15s ease, color .15s ease;
+  }
   .nav-btn:hover { background: #1c2330; color: var(--text); }
   .nav-btn.active { background: #1e2836; color: var(--accent); font-weight: 600; }
-  .sidebar-footer { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--border);
-    font-size: .78rem; color: var(--muted); line-height: 1.6; }
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 12px 10px 0;
+    border-top: 1px solid var(--border);
+    font-size: .78rem;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .topbar { padding: 16px 22px; border-bottom: 1px solid var(--border); display: flex;
-    align-items: center; gap: 12px; background: #12161e; }
-  .topbar h1 { font-size: 1.15rem; margin: 0; flex: 1; }
+  .topbar {
+    padding: 15px 22px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--surface-glass);
+    backdrop-filter: blur(10px);
+  }
+  .topbar h1 { font-size: 1.15rem; margin: 0; flex: 1; font-weight: 700; }
   .content { flex: 1; overflow: auto; padding: 22px; }
   .view { display: none; }
-  .view.active { display: block; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
-    overflow: hidden; display: flex; flex-direction: column; }
+  .view.active { display: block; animation: fadeIn .16s ease; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-hover);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .28);
+  }
   .card-media {
     position: relative;
     width: 100%;
@@ -90,61 +170,197 @@
     background: linear-gradient(135deg, #131823, #0b0e13);
   }
   .card-media.placeholder .fallback { display: flex; }
-  .card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-  .card-title { font-weight: 700; font-size: .95rem; line-height: 1.3; overflow: hidden;
-    text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+  .card-body { padding: 12px 13px 13px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .card-title {
+    font-weight: 700;
+    font-size: .95rem;
+    line-height: 1.32;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
   .card-author { font-size: .8rem; color: var(--muted); }
-  .card-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
-  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
-  .pill { font-size: .68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
-    background: #232c3a; color: #cbd5e1; text-transform: uppercase; letter-spacing: .03em; }
+  .card-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 8px; }
+
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .pill {
+    font-size: .68rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #232c3a;
+    color: #cbd5e1;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+  }
   .pill.on { background: #163d2b; color: #86efac; }
   .pill.off { background: #3a2a12; color: #fcd34d; }
   .pill.warn { background: #4c1d1d; color: #fca5a5; }
   .pill.info { background: #1e3a5f; color: #93c5fd; }
-  .btn { background: #232c3a; color: var(--text); border: 1px solid var(--border);
-    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: .88rem; font-weight: 600; }
-  .btn:hover { background: #2c3747; }
+  .pill.installed { background: #173629; color: #6ee7b7; border: 1px solid #245742; }
+
+  .btn {
+    background: #232c3a;
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: .88rem;
+    font-weight: 600;
+    transition: background .14s ease, border-color .14s ease;
+  }
+  .btn:hover:not(:disabled) { background: #2c3747; border-color: var(--border-hover); }
   .btn.primary { background: var(--accent); color: #111; border-color: transparent; }
-  .btn.primary:hover { background: #e3b53b; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
   .btn.danger { background: #3a1717; color: #fca5a5; border-color: #5b2020; }
-  .btn.danger:hover { background: #4c1d1d; }
+  .btn.danger:hover:not(:disabled) { background: #4c1d1d; }
   .btn.ghost { background: transparent; }
   .btn.small { padding: 5px 9px; font-size: .78rem; border-radius: 6px; }
-  .btn:disabled { opacity: .5; cursor: default; }
-  input, select, textarea { background: #0f1115; color: var(--text); border: 1px solid var(--border);
-    border-radius: 8px; padding: 9px 11px; font-size: .92rem; outline: none; }
-  input:focus, select:focus { border-color: var(--accent); }
+  .btn:disabled { opacity: .48; cursor: not-allowed; }
+
+  input, select, textarea {
+    background: #0f1115;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 9px 11px;
+    font-size: .92rem;
+    outline: none;
+    transition: border-color .14s ease;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  label.check-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .86rem;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+  }
+  label.check-pill input { margin: 0; accent-color: var(--accent); }
+
   .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
   .toolbar .grow { flex: 1; min-width: 180px; }
   .muted { color: var(--muted); }
-  .empty { color: var(--muted); text-align: center; padding: 50px 20px; font-style: italic; }
-  .pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 18px; }
-  .row { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-    padding: 12px 14px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; }
+  .empty {
+    color: var(--muted);
+    text-align: center;
+    padding: 50px 20px;
+    font-style: italic;
+    background: rgba(24, 29, 38, .45);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+  }
+  .pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 20px; }
+  .row {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
   .row .grow { flex: 1; min-width: 0; }
-  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none;
-    align-items: center; justify-content: center; padding: 24px; z-index: 100; }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, .68);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 100;
+  }
   .modal.open { display: flex; }
-  .modal-box { background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
-    max-width: 760px; width: 100%; max-height: 86vh; overflow: auto; padding: 22px; position: relative; }
-  .modal-close { position: absolute; top: 12px; right: 14px; background: transparent; border: none;
-    color: var(--muted); font-size: 1.6rem; cursor: pointer; }
+  .modal-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    max-width: 760px;
+    width: 100%;
+    max-height: 86vh;
+    overflow: auto;
+    padding: 22px;
+    position: relative;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .5);
+  }
+  .modal-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .modal-close:hover { color: var(--text); }
+
   .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 12px 0; }
-  .shots img { width: 100%; aspect-ratio: 16 / 10; height: auto; object-fit: cover;
-    border-radius: 8px; background: #0b0e13; display: block; }
-  .jobbar { position: fixed; left: 0; right: 0; bottom: 0; background: #12161e;
-    border-top: 1px solid var(--border); padding: 10px 20px; display: none; z-index: 90; }
+  .shots img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    height: auto;
+    object-fit: cover;
+    border-radius: var(--radius-sm);
+    background: #0b0e13;
+    border: 1px solid transparent;
+    display: block;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .shots img:hover { transform: scale(1.02); border-color: var(--border-hover); }
+
+  .jobbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--surface-glass);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border);
+    padding: 10px 20px;
+    display: none;
+    z-index: 90;
+  }
   .jobbar.show { display: block; }
   .jobbar-label { font-size: .82rem; color: var(--muted); margin-bottom: 6px; }
   .jobbar-track { height: 6px; background: #232c3a; border-radius: 999px; overflow: hidden; }
   .jobbar-fill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-  #toasts { position: fixed; top: 14px; right: 14px; display: flex; flex-direction: column;
-    gap: 8px; z-index: 200; }
-  .toast { background: #1e2836; border: 1px solid var(--border); padding: 10px 14px;
-    border-radius: 8px; font-size: .85rem; max-width: 320px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+
+  #toasts {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 200;
+  }
+  .toast {
+    background: #1e2836;
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: .85rem;
+    max-width: 320px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .4);
+  }
   .toast.error { border-color: #7f1d1d; color: #fca5a5; }
   .toast.ok { border-color: #166534; color: #86efac; }
+
   .field { margin-bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
   .field label { font-size: .82rem; color: var(--muted); }
   .form-grid { max-width: 640px; }
@@ -154,10 +370,10 @@
 <div class="app">
   <aside class="sidebar">
     <div class="brand">
-    <img class="brand-logo" src="/assets/modpaddock.png" alt=""
-         onerror="this.style.display='none'">
-    <span>ModPaddock</span>
-  </div>
+      <img class="brand-logo" src="/assets/modpaddock.png" alt=""
+           onerror="this.style.display='none'">
+      <span>ModPaddock</span>
+    </div>
     <button class="nav-btn active" data-view="installed">Installed</button>
     <button class="nav-btn" data-view="browse">Browse Repo</button>
     <button class="nav-btn" data-view="updates">Updates</button>
@@ -193,9 +409,14 @@
             <option value="newest">Newest</option>
             <option value="downloads">Most downloaded</option>
           </select>
-          <label class="muted"><input type="checkbox" id="browseHideAutomation" checked> Hide automation</label>
+          <label class="check-pill muted">
+            <input type="checkbox" id="browseHideAutomation" checked>
+            <span>Hide automation</span>
+          </label>
           <button class="btn primary" id="browseSearchBtn">Search</button>
+          <button class="btn ghost" id="browseRefreshBtn" title="Bypass 1h cache and reload current page">Refresh</button>
         </div>
+        <div class="muted" id="browseCacheNote" style="font-size:.78rem;margin:-8px 0 14px"></div>
         <div id="browseGrid" class="grid"></div>
         <div class="pager">
           <button class="btn small" id="browsePrev">Prev</button>
@@ -233,7 +454,7 @@
             <input id="setGameDir">
           </div>
           <div class="field">
-            <label>Active mods folder (e.g. mods/multiplayser)</label>
+            <label>Active mods folder (e.g. mods/multiplayer)</label>
             <input id="setModsDir">
           </div>
           <div class="field">
@@ -241,7 +462,7 @@
             <input id="setDisabledDir">
           </div>
           <div class="field">
-            <label>BeamNG API key (optional, free at <a href="https://beamng-api.neondoesstuff.com/keys" target="_blank">/keys</a> — 120 req/min vs 15/min)</label>
+            <label>BeamNG API key (optional, free at <a href="https://beamng-api.neondoesstuff.com/keys" target="_blank" rel="noopener">/keys</a> — 120 req/min vs 15/min)</label>
             <input id="setApiKey" placeholder="X-API-Key value">
           </div>
           <div class="toolbar">
@@ -258,7 +479,7 @@
 
 <div id="modal" class="modal">
   <div class="modal-box">
-    <button class="modal-close" onclick="closeModal()">×</button>
+    <button class="modal-close" type="button" onclick="closeModal()">×</button>
     <div id="modalBody"></div>
   </div>
 </div>
@@ -273,6 +494,12 @@
 <script>
 window.MP_TOKEN = "__MP_TOKEN__";
 const TOKEN = window.MP_TOKEN;
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+const cache = {
+  categories: null, // { expiresAt, items }
+  browse: new Map(), // key -> { expiresAt, data }
+};
 
 const state = {
   installed: [],
@@ -288,6 +515,33 @@ function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[c]));
+}
+
+function browseCacheKey(b) {
+  return JSON.stringify([
+    b.query.trim(),
+    b.category,
+    b.sort,
+    b.page,
+    b.limit,
+    Boolean(b.hideAutomation),
+  ]);
+}
+
+function getCachedBrowse(b) {
+  const key = browseCacheKey(b);
+  const entry = cache.browse.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    cache.browse.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedBrowse(b, data) {
+  const key = browseCacheKey(b);
+  cache.browse.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, data });
 }
 
 async function api(path, opts = {}) {
@@ -329,6 +583,11 @@ function closeModal() {
 document.getElementById("modal").addEventListener("click", (e) => {
   if (e.target.id === "modal") closeModal();
 });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.getElementById("modal").classList.contains("open")) {
+    closeModal();
+  }
+});
 
 function switchView(view) {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -359,18 +618,28 @@ async function loadStatus() {
   }
 }
 
-async function loadCategories() {
+async function loadCategories(force = false) {
+  if (!force && cache.categories && Date.now() <= cache.categories.expiresAt) {
+    state.categories = cache.categories.items;
+    renderCategorySelect();
+    return;
+  }
   try {
     const data = await api("/api/categories");
     state.categories = data.categories || [];
-    const sel = document.getElementById("browseCategory");
-    const current = sel.value;
-    sel.innerHTML = '<option value="">All categories</option>' +
-      state.categories.map(c =>
-        `<option value="${esc(c.category)}">${esc(c.category)} (${c.count})</option>`
-      ).join("");
-    sel.value = current;
+    cache.categories = { expiresAt: Date.now() + CACHE_TTL_MS, items: state.categories };
+    renderCategorySelect();
   } catch {}
+}
+
+function renderCategorySelect() {
+  const sel = document.getElementById("browseCategory");
+  const current = sel.value;
+  sel.innerHTML = '<option value="">All categories</option>' +
+    state.categories.map(c =>
+      `<option value="${esc(c.category)}">${esc(c.category)} (${c.count})</option>`
+    ).join("");
+  sel.value = current;
 }
 
 // ---------- Installed ----------
@@ -379,6 +648,9 @@ async function loadInstalled() {
     const data = await api("/api/installed");
     state.installed = data.items || [];
     renderInstalled();
+    if (document.getElementById("view-browse").classList.contains("active")) {
+      renderBrowse();
+    }
     loadStatus();
   } catch (e) {
     toast("Failed to load installed mods: " + e.message, "error");
@@ -443,10 +715,19 @@ function renderInstalled() {
 }
 
 // ---------- Browse ----------
-async function loadBrowse() {
+async function loadBrowse(force = false) {
   const b = state.browse;
+  if (!force) {
+    const cached = getCachedBrowse(b);
+    if (cached) {
+      state.browseData = cached;
+      renderBrowse(true);
+      return;
+    }
+  }
+
   const params = new URLSearchParams({
-    query: b.query,
+    query: b.query.trim(),
     category: b.category,
     sort: b.sort,
     page: String(b.page),
@@ -456,40 +737,60 @@ async function loadBrowse() {
   try {
     const data = await api("/api/browse?" + params.toString());
     state.browseData = data;
-    renderBrowse();
+    setCachedBrowse(b, data);
+    renderBrowse(false);
   } catch (e) {
     toast("Browse failed: " + e.message, "error");
     state.browseData = { items: [], total: 0, page: 1, limit: b.limit };
-    renderBrowse();
+    renderBrowse(false);
   }
 }
 
-function renderBrowse() {
+function getInstalledRepoIds() {
+  const ids = new Set();
+  for (const m of state.installed) {
+    const rid = m.repo_id ?? m.resource_id ?? m.mod_id;
+    if (rid != null) ids.add(String(rid));
+  }
+  return ids;
+}
+
+function renderBrowse(fromCache = false) {
   const grid = document.getElementById("browseGrid");
   const data = state.browseData;
   const items = data.items || [];
+  const installedIds = getInstalledRepoIds();
+
   document.getElementById("browsePageInfo").textContent =
     data.total ? `Page ${data.page} · ${data.total} results` : "No results";
+  document.getElementById("browseCacheNote").textContent =
+    data.total ? (fromCache ? "Cached in browser (1h TTL)" : "Fetched fresh from index (cached 1h)") : "";
 
   if (!items.length) {
     grid.innerHTML = `<div class="empty">No mods found. Try a different query or category.</div>`;
   } else {
-    grid.innerHTML = items.map(m => `
-      <div class="card" data-mod-id="${m.id}" style="cursor:pointer">
-        ${modImageHtml(m)}
-        <div class="card-body">
-          <div class="card-title">${esc(m.title)}</div>
-          <div class="card-author">by ${esc(m.author)}</div>
-          <div class="badges">
-            <span class="pill info">${esc(m.category || "mod")}</span>
-            <span class="pill">↓ ${Number(m.downloads || 0).toLocaleString()}</span>
+    grid.innerHTML = items.map(m => {
+      const isInstalled = installedIds.has(String(m.id));
+      return `
+        <div class="card" data-mod-id="${m.id}" style="cursor:pointer">
+          ${modImageHtml(m)}
+          <div class="card-body">
+            <div class="card-title">${esc(m.title)}</div>
+            <div class="card-author">by ${esc(m.author)}</div>
+            <div class="badges">
+              <span class="pill info">${esc(m.category || "mod")}</span>
+              <span class="pill">↓ ${Number(m.downloads || 0).toLocaleString()}</span>
+              ${isInstalled ? `<span class="pill installed">Installed</span>` : ""}
+            </div>
+            <div class="card-actions">
+              <button class="btn small ghost" data-act="details" data-id="${m.id}">Details</button>
+              <button class="btn small ${isInstalled ? "ghost" : "primary"}" data-act="install" data-id="${m.id}">
+                ${isInstalled ? "Reinstall" : "Install"}
+              </button>
+            </div>
           </div>
-          <div class="card-actions">
-            <button class="btn small ghost" data-act="details" data-id="${m.id}">Details</button>
-            <button class="btn small primary" data-act="install" data-id="${m.id}">Install</button>
-          </div>
-        </div>
-      </div>`).join("");
+        </div>`;
+    }).join("");
   }
 
   const maxPage = Math.max(1, Math.ceil((data.total || 0) / state.browse.limit));
@@ -517,8 +818,8 @@ async function openModDetails(modId) {
       </div>
       ${tags ? `<div style="margin:8px 0">${tags}</div>` : ""}
       ${shots ? `<div class="shots">${shots}</div>` : ""}
-      <p class="muted" style="font-size:.82rem">Mod page: <a href="${esc(mod.mod_url)}" target="_blank">beamng.com</a>${d.download_url ? ` · <a href="${esc(d.download_url)}" target="_blank">direct .zip link</a>` : ""}</p>
-      <div class="toolbar">
+      <p class="muted" style="font-size:.82rem">Mod page: <a href="${esc(mod.mod_url)}" target="_blank" rel="noopener">beamng.com</a>${d.download_url ? ` · <a href="${esc(d.download_url)}" target="_blank" rel="noopener">direct .zip link</a>` : ""}</p>
+      <div class="toolbar" style="margin-bottom:0">
         <button class="btn primary" onclick="startInstall(${mod.id});closeModal()">Install mod</button>
         <button class="btn" onclick="closeModal()">Close</button>
       </div>
@@ -753,33 +1054,34 @@ document.getElementById("installedGrid").addEventListener("click", async (e) => 
 });
 
 // Browse controls
-document.getElementById("browseSearchBtn").addEventListener("click", () => {
+function applyBrowseFilters() {
   state.browse.query = document.getElementById("browseQuery").value;
   state.browse.category = document.getElementById("browseCategory").value;
   state.browse.sort = document.getElementById("browseSort").value;
   state.browse.hideAutomation = document.getElementById("browseHideAutomation").checked;
   state.browse.page = 1;
-  loadBrowse();
+  loadBrowse(false);
+}
+
+document.getElementById("browseSearchBtn").addEventListener("click", applyBrowseFilters);
+document.getElementById("browseRefreshBtn").addEventListener("click", () => {
+  loadCategories(true);
+  loadBrowse(true);
 });
 document.getElementById("browseQuery").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") document.getElementById("browseSearchBtn").click();
+  if (e.key === "Enter") applyBrowseFilters();
 });
-document.getElementById("browseCategory").addEventListener("change", () => {
-  document.getElementById("browseSearchBtn").click();
-});
-document.getElementById("browseSort").addEventListener("change", () => {
-  document.getElementById("browseSearchBtn").click();
-});
-document.getElementById("browseHideAutomation").addEventListener("change", () => {
-  document.getElementById("browseSearchBtn").click();
-});
+document.getElementById("browseCategory").addEventListener("change", applyBrowseFilters);
+document.getElementById("browseSort").addEventListener("change", applyBrowseFilters);
+document.getElementById("browseHideAutomation").addEventListener("change", applyBrowseFilters);
+
 document.getElementById("browsePrev").addEventListener("click", () => {
   state.browse.page = Math.max(1, state.browse.page - 1);
-  loadBrowse();
+  loadBrowse(false);
 });
 document.getElementById("browseNext").addEventListener("click", () => {
   state.browse.page += 1;
-  loadBrowse();
+  loadBrowse(false);
 });
 
 document.getElementById("browseGrid").addEventListener("click", async (e) => {
