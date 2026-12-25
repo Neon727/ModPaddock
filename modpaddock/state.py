@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import sys
 import threading
@@ -41,7 +42,14 @@ def _read_state() -> dict:
     if STATE_PATH.exists():
         try:
             data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
-        except Exception:
+            if not isinstance(data, dict):
+                raise ValueError("state is not a JSON object")
+        except ValueError:
+            # Keep the damaged file for recovery instead of overwriting it.
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+            backup = STATE_PATH.with_name(f"state.corrupt-{stamp}.json")
+            os.replace(STATE_PATH, backup)
+            logging.warning("Unreadable state file moved to %s", backup)
             data = {}
     state = json.loads(json.dumps(DEFAULT_STATE))
     if isinstance(data, dict):

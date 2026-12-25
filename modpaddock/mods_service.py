@@ -365,8 +365,19 @@ def _remove_installed(filename: str) -> None:
     mutate_state(upd)
 
 
+def _safe_name(filename: str) -> str:
+    """Accept only a bare .zip filename, never a path."""
+    if (
+        any(c in filename for c in ("/", "\\", ":", "\0"))
+        or not filename.lower().endswith(".zip")
+    ):
+        raise ValueError(f"Invalid mod filename: {filename!r}")
+    return filename
+
+
 def _find_file(filename: str) -> tuple[Path | None, str | None, bool]:
     """Return (path, subdir, enabled)."""
+    _safe_name(filename)
     state = load_state()
     mods_root, disabled = _mods_root_and_disabled(state)
 
@@ -389,13 +400,8 @@ def _trash_file(path: Path) -> None:
         return
     ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     dest = TRASH_DIR / f"{ts}_{path.name}"
-    try:
-        shutil.move(str(path), str(dest))
-    except Exception:
-        try:
-            path.unlink()
-        except OSError:
-            pass
+    # If this fails, let the error surface: never fall back to permanent deletion.
+    shutil.move(str(path), str(dest))
 
 
 def enable_mod(filename: str) -> None:
@@ -510,6 +516,7 @@ def install_mod(mod_id: int, job: dict) -> dict:
 
 
 def update_mod(filename: str, job: dict) -> dict:
+    _safe_name(filename)
     state = load_state()
     active, disabled = _ensure_dirs(state)
     entry_meta = (state.get("installed", {}) or {}).get(filename, {}) or {}
@@ -668,19 +675,21 @@ def find_conflicts() -> list[dict]:
     return groups
 
 
-def save_profile(name: str) -> None:
+def save_profile(name: str, mods: list[str] | None = None) -> None:
     name = name.strip()
     if not name:
         raise ValueError("Profile name required")
-    enabled = [e["filename"] for e in scan_installed() if e["enabled"]]
+    if mods is None:
+        mods = [e["filename"] for e in scan_installed() if e["enabled"]]
+    selected = list(dict.fromkeys(_safe_name(m) for m in mods))
 
     def upd(s):
-        s.setdefault("profiles", {})[name] = enabled
+        s.setdefault("profiles", {})[name] = selected
 
     mutate_state(upd)
 
 
-def apply_profile(name: str) -> None:
+def apply_profile(name: str, disable_others: bool = True) -> None:
     state = load_state()
     profiles = state.get("profiles", {}) or {}
     if name not in profiles:
@@ -690,7 +699,7 @@ def apply_profile(name: str) -> None:
         should_enable = e["filename"] in desired
         if should_enable and not e["enabled"]:
             enable_mod(e["filename"])
-        elif not should_enable and e["enabled"]:
+        elif disable_others and not should_enable and e["enabled"]:
             disable_mod(e["filename"])
 
 

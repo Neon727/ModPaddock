@@ -41,7 +41,7 @@ ModPaddock runs a local FastAPI server and browser UI backed by the BeamNG Pytho
 
 ## Requirements and launch
 
-Python 3.10 or later is required.
+Python 3.11 or later is required.
 
 ```bash
 python -m pip install -e .
