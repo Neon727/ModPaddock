@@ -575,7 +575,7 @@
           <button class="btn primary" type="button" id="profileSaveBtn">Save current enabled set</button>
           <label class="check-pill muted">
             <input type="checkbox" id="profileAutoToggle" checked>
-            <span>Auto enable/disable on apply</span>
+            <span>Disable mods not in the profile</span>
           </label>
         </div>
         <div id="profilesList"></div>
@@ -760,12 +760,6 @@ function loadLocalProfiles() {
     }
   } catch {}
   return [];
-}
-
-function saveLocalProfiles() {
-  try {
-    localStorage.setItem(PROFILES_KEY, JSON.stringify(state.profiles));
-  } catch {}
 }
 
 async function api(path, opts = {}) {
@@ -1293,10 +1287,11 @@ async function installIntoProfile(modId, profileName) {
     if (!Array.isArray(prof.mods)) prof.mods = [];
     if (!prof.mods.includes(filename)) prof.mods.push(filename);
     prof.count = prof.mods.length;
-    saveLocalProfiles();
     try {
       await api("/api/profiles", { method: "POST", body: { name: prof.name, mods: prof.mods } });
-    } catch {}
+    } catch (e) {
+      return toast(e.message, "error");
+    }
     toast(`Added ${filename} to "${profileName}"`, "ok");
     if (document.getElementById("view-profiles").classList.contains("active")) {
       renderProfiles();
@@ -1395,21 +1390,24 @@ async function loadConflicts() {
 async function loadProfiles() {
   const root = document.getElementById("profilesList");
   try {
-    const data = await api("/api/profiles");
-    const localMap = new Map(loadLocalProfiles().map(p => [p.name, p.mods || []]));
-    state.profiles = (data.profiles || []).map(p => {
-      const mods = Array.isArray(p.mods) ? p.mods : (localMap.get(p.name) || []);
-      return {
-        name: p.name,
-        mods,
-        count: mods.length || Number(p.count || 0),
-      };
-    });
-    saveLocalProfiles();
-  } catch {
-    state.profiles = loadLocalProfiles();
+    await migrateLocalProfiles();
+    const fresh = await api("/api/profiles");
+    state.profiles = fresh.profiles || [];
+  } catch (e) {
+    toast("Failed to load profiles: " + e.message, "error");
   }
   renderProfiles();
+}
+
+// Older versions kept profile contents only in the browser. Push them to the server once.
+async function migrateLocalProfiles() {
+  const local = loadLocalProfiles();
+  for (const p of local) {
+    if (p.mods?.length) {
+      await api("/api/profiles", { method: "POST", body: { name: p.name, mods: p.mods } });
+    }
+  }
+  try { localStorage.removeItem(PROFILES_KEY); } catch {}
 }
 
 function renderProfiles() {
@@ -1438,39 +1436,17 @@ function renderProfiles() {
 }
 
 async function applyProfileAuto(name) {
-  const prof = state.profiles.find(p => p.name === name);
-  const targetList = prof && Array.isArray(prof.mods) ? prof.mods : [];
-  const targetSet = new Set(targetList);
   const autoToggle = document.getElementById("profileAutoToggle")?.checked ?? true;
-
   try {
     await api("/api/profiles/apply", {
       method: "POST",
-      body: { name, mods: targetList, auto_toggle: autoToggle },
+      body: { name, auto_toggle: autoToggle },
     });
-    await loadInstalled();
+    toast(`Applied "${name}"`, "ok");
   } catch (e) {
     toast("Apply failed: " + e.message, "error");
-    return;
   }
-
-  if (autoToggle && state.installed.length) {
-    const toEnable = state.installed.filter(m => targetSet.has(m.filename) && !m.enabled);
-    const toDisable = state.installed.filter(m => !targetSet.has(m.filename) && m.enabled);
-    try {
-      for (const m of toEnable) {
-        await api("/api/enable", { method: "POST", body: { filename: m.filename } });
-      }
-      for (const m of toDisable) {
-        await api("/api/disable", { method: "POST", body: { filename: m.filename } });
-      }
-      if (toEnable.length || toDisable.length) {
-        await loadInstalled();
-      }
-    } catch {}
-  }
-
-  toast(`Applied "${name}"${autoToggle ? " and synced enabled mods" : ""}`, "ok");
+  await loadInstalled();
 }
 
 async function loadProfilePickerRepo(force = false) {
@@ -1611,10 +1587,11 @@ function renderProfilePickerBody() {
     const chosen = [...document.querySelectorAll(".prof-mod-cb:checked")].map(el => el.value);
     prof.mods = chosen;
     prof.count = chosen.length;
-    saveLocalProfiles();
     try {
       await api("/api/profiles", { method: "POST", body: { name: prof.name, mods: chosen } });
-    } catch {}
+    } catch (e) {
+      return toast(e.message, "error");
+    }
     renderProfiles();
     closeModal();
     toast(`Saved ${chosen.length} mods in "${prof.name}"`, "ok");
@@ -1886,7 +1863,6 @@ document.getElementById("profileSaveBtn").addEventListener("click", async () => 
   } else {
     state.profiles.push({ name, mods: enabledMods, count: enabledMods.length });
   }
-  saveLocalProfiles();
   try {
     await api("/api/profiles", { method: "POST", body: { name, mods: enabledMods } });
   } catch (e) {
@@ -1910,10 +1886,11 @@ document.getElementById("profilesList").addEventListener("click", async (e) => {
     } else if (act === "delete-profile") {
       if (!confirm(`Delete profile ${name}?`)) return;
       state.profiles = state.profiles.filter(p => p.name !== name);
-      saveLocalProfiles();
       try {
         await api("/api/profiles/" + encodeURIComponent(name), { method: "DELETE" });
-      } catch {}
+      } catch (e) {
+        return toast(e.message, "error");
+      }
       renderProfiles();
     }
   } catch (err) { toast(err.message, "error"); }
@@ -2080,7 +2057,7 @@ document.addEventListener("DOMContentLoaded", () => {
   state.glSecondary = savedSecondary;
   applyTheme(savedTheme);
   applyRenderMode(savedMode);
-  state.profiles = loadLocalProfiles();
+  loadProfiles();
   loadStatus();
   loadCategories();
   switchView("installed");

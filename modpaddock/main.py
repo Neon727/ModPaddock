@@ -15,6 +15,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from beamng_api import BeamNGError, BeamNGNotFoundError, BeamNGRateLimitError
@@ -28,6 +29,8 @@ TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
 app = FastAPI(title="ModPaddock", docs_url=None, redoc_url=None)
+# Reject foreign Host headers so DNS rebinding cannot read the token or settings.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
 def _assets_dir() -> Path:
@@ -62,6 +65,10 @@ def require_token(request: Request) -> None:
 
 
 def _api_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, FileNotFoundError):
+        return HTTPException(status_code=404, detail="File not found")
     if isinstance(exc, BeamNGRateLimitError):
         return HTTPException(status_code=429, detail="Rate limit exceeded by BeamNG API")
     if isinstance(exc, BeamNGNotFoundError):
@@ -95,6 +102,12 @@ class SettingsBody(BaseModel):
 
 class ProfileBody(BaseModel):
     name: str
+    mods: Optional[list[str]] = None
+
+
+class ProfileApplyBody(BaseModel):
+    name: str
+    auto_toggle: bool = True
 
 
 def start_job(fn) -> str:
@@ -361,7 +374,7 @@ def api_profiles():
     profiles = state.get("profiles", {}) or {}
     return {
         "profiles": [
-            {"name": name, "count": len(filenames or [])}
+            {"name": name, "mods": filenames or [], "count": len(filenames or [])}
             for name, filenames in sorted(profiles.items())
         ]
     }
@@ -370,16 +383,16 @@ def api_profiles():
 @app.post("/api/profiles")
 def api_profile_save(body: ProfileBody, _=Depends(require_token)):
     try:
-        svc.save_profile(body.name)
+        svc.save_profile(body.name, body.mods)
     except Exception as e:
         raise _api_error(e)
     return {"ok": True}
 
 
 @app.post("/api/profiles/apply")
-def api_profile_apply(body: ProfileBody, _=Depends(require_token)):
+def api_profile_apply(body: ProfileApplyBody, _=Depends(require_token)):
     try:
-        svc.apply_profile(body.name)
+        svc.apply_profile(body.name, disable_others=body.auto_toggle)
     except Exception as e:
         raise _api_error(e)
     return {"ok": True}
