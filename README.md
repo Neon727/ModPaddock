@@ -16,7 +16,7 @@ ModPaddock runs a local FastAPI server and browser UI backed by the BeamNG Pytho
 ## Features
 
 - **Browse & Search Repo:** Search mods, filter by category, sort by newest or most downloaded, hide Automation mods by default, inspect screenshots and tags, and install or reinstall `.zip` mods with live job progress.
-- **Installed Library Management:** Scan active mod buckets (`mods/`, `repo/`, `multiplayer/`, `multiplayser/`) and disabled mod folders, enable/disable individual mods or all mods at once, flag potentially risky archive extensions (`.exe`, `.dll`, `.py`, `.js`, etc.), and move deleted mods to ModPaddock's trash folder.
+- **Installed Library Management:** Scan active mod buckets (`mods/`, `repo/`, `multiplayer/`) and disabled mod folders, enable/disable individual mods or all mods at once, flag potentially risky archive extensions (`.exe`, `.dll`, `.py`, `.js`, etc.), and move deleted mods to ModPaddock's trash folder.
 - **Archive Metadata & Update Checks:** Read `info.json` inside mod archives alongside tracked state metadata, and check installed repository mods for newer versions.
 - **Conflict Detection:** Compare file paths across enabled mod `.zip` archives while ignoring common non-asset files (`info.json`, `.ds_store`, `README`, `CHANGELOG`, `LICENSE`, and `__macosx/`).
 - **Profiles:** Save enabled mod sets as named profiles, apply profiles with optional automatic enable/disable syncing, and manage or download mods into a profile.
