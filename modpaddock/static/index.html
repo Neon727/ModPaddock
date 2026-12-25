@@ -508,6 +508,7 @@
     <button class="nav-btn" type="button" data-view="updates">Updates</button>
     <button class="nav-btn" type="button" data-view="conflicts">Conflicts</button>
     <button class="nav-btn" type="button" data-view="profiles">Profiles</button>
+    <button class="nav-btn" type="button" data-view="trash">Trash</button>
     <button class="nav-btn" type="button" data-view="settings">Settings</button>
     <div class="sidebar-footer">
       <div id="statusCounts">—</div>
@@ -524,6 +525,8 @@
       <section class="view active" id="view-installed">
         <div class="toolbar">
           <button class="btn" type="button" id="installedRefreshBtn">Refresh</button>
+          <button class="btn primary" type="button" id="addModBtn">Add .zip</button>
+          <input type="file" id="addModInput" accept=".zip" multiple hidden>
           <button class="btn" type="button" id="checkUpdatesBtn">Check updates</button>
           <button class="btn" type="button" id="installedToggleAllBtn" disabled>Disable all</button>
           <span class="muted" id="installedHint"></span>
@@ -579,6 +582,10 @@
           </label>
         </div>
         <div id="profilesList"></div>
+      </section>
+
+      <section class="view" id="view-trash">
+        <div id="trashList"></div>
       </section>
 
       <section class="view" id="view-settings">
@@ -963,7 +970,7 @@ function switchView(view) {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
   const titles = {
     installed: "Installed", browse: "Browse Repo", updates: "Updates",
-    conflicts: "Conflicts", profiles: "Profiles", settings: "Settings",
+    conflicts: "Conflicts", profiles: "Profiles", trash: "Trash", settings: "Settings",
   };
   document.getElementById("pageTitle").textContent = titles[view] || view;
   if (view === "installed") loadInstalled();
@@ -971,6 +978,7 @@ function switchView(view) {
   if (view === "updates") loadUpdates();
   if (view === "conflicts") loadConflicts();
   if (view === "profiles") { loadInstalled(); loadProfiles(); }
+  if (view === "trash") loadTrash();
   if (view === "settings") loadSettings();
 }
 
@@ -1097,6 +1105,7 @@ function renderInstalled() {
               ${m.enabled ? "Disable" : "Enable"}
             </button>
             ${outdated ? `<button class="btn small primary" type="button" data-act="update" data-fn="${esc(m.filename)}">Update</button>` : ""}
+            ${m.has_model ? `<button class="btn small ghost" type="button" data-act="view3d" data-fn="${esc(m.filename)}">View 3D</button>` : ""}
             <button class="btn small danger" type="button" data-act="delete" data-fn="${esc(m.filename)}">Delete</button>
           </div>
         </div>
@@ -1385,6 +1394,75 @@ async function loadConflicts() {
     root.innerHTML = `<div class="empty">Failed to scan conflicts: ${esc(e.message)}</div>`;
   }
 }
+
+// ---------- Add local zip ----------
+async function addModFile(file) {
+  const filename = file.name.replace(/\.zip$/i, ".zip");
+  const params = new URLSearchParams({ filename });
+  const { taken } = await api("/api/add/check?" + params);
+  if (taken) {
+    if (!confirm(`Cannot add file: filename already taken (${filename}).\n\nOverwrite it? The old copy goes to Trash.`)) return;
+    params.set("overwrite", "true");
+  }
+  const res = await fetch("/api/add?" + params, { method: "POST", headers: { "X-MP-Token": TOKEN }, body: file });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.detail || res.statusText);
+  }
+  toast(`Added ${filename}`, "ok");
+}
+
+document.getElementById("addModBtn").addEventListener("click", () => document.getElementById("addModInput").click());
+document.getElementById("addModInput").addEventListener("change", async (e) => {
+  for (const file of [...e.target.files]) {
+    try {
+      await addModFile(file);
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+  e.target.value = "";
+  await loadInstalled();
+});
+
+// ---------- Trash ----------
+async function loadTrash() {
+  const root = document.getElementById("trashList");
+  try {
+    const items = (await api("/api/trash")).items || [];
+    if (!items.length) {
+      root.innerHTML = `<div class="empty">Trash is empty.</div>`;
+      return;
+    }
+    root.innerHTML = items.map(m => `
+      <div class="row">
+        <div class="grow">
+          <div style="font-weight:700">${esc(m.title)}</div>
+          <div class="muted" style="font-size:.82rem">
+            ${esc(m.filename)} · removed ${esc(new Date(m.removed_at).toLocaleString())}
+            ${m.has_note ? "" : " · Will restore to the main mods folder"}
+          </div>
+        </div>
+        <button class="btn small primary" type="button" data-id="${esc(m.id)}">Restore</button>
+      </div>
+    `).join("");
+  } catch (e) {
+    root.innerHTML = `<div class="empty">Failed to load trash: ${esc(e.message)}</div>`;
+  }
+}
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("#trashList button[data-id]");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    const res = await api("/api/trash/restore", { method: "POST", body: { id: btn.dataset.id } });
+    toast(`Restored ${res.filename}`, "ok");
+  } catch (err) {
+    toast("Restore failed: " + err.message, "error");
+  }
+  await loadTrash();
+});
 
 // ---------- Profiles ----------
 async function loadProfiles() {
@@ -1770,13 +1848,21 @@ document.getElementById("installedToggleAllBtn").addEventListener("click", async
 });
 
 document.getElementById("installedGrid").addEventListener("click", async (e) => {
+  // The View 3D button, or a click on the card itself, opens the preview.
+  const card = e.target.closest(".card");
+  const cardFn = card?.querySelector("button[data-fn]")?.dataset.fn;
+  const mod = state.installed.find(m => m.filename === cardFn);
+  const action = e.target.closest("button")?.dataset.act;
+  if (mod?.has_model && (!action || action === "view3d")) {
+    return window.openModelViewer?.(mod.filename, mod.title);
+  }
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
   const act = btn.dataset.act;
   const fn = btn.dataset.fn;
   try {
     if (act === "toggle") {
-      const item = state.installed.find(m => m.filename === fn);
+      const item = state.installed.find(m => m.filename === cardFn);
       const endpoint = item && item.enabled ? "/api/disable" : "/api/enable";
       await api(endpoint, { method: "POST", body: { filename: fn } });
       await loadInstalled();
@@ -2063,5 +2149,6 @@ document.addEventListener("DOMContentLoaded", () => {
   switchView("installed");
 });
 </script>
+<script type="module" src="/vendor/viewer.js"></script>
 </body>
 </html>
