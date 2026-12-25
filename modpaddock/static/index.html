@@ -630,13 +630,26 @@
               <button class="btn small" type="button" id="resetGlColorsBtn">Reset Gold &amp; Black</button>
             </div>
           </div>
-          <div class="toolbar">
-            <button class="btn" type="button" id="detectBtn">Auto-detect game folder</button>
-            <button class="btn primary" type="button" id="settingsSaveBtn">Save settings</button>
-            <button class="btn" type="button" id="exportBtn">Export backup JSON</button>
-            <button class="btn" type="button" id="importBtn">Import backup JSON</button>
-            <input type="file" id="importFileInput" accept=".json,application/json" style="display:none">
+          <div class="field">
+          <label>Startup &amp; App Launcher</label>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label class="check-pill muted">
+              <input type="checkbox" id="setAutoStart">
+              <span>Launch ModPaddock automatically on system startup</span>
+            </label>
+            <label class="check-pill muted">
+              <input type="checkbox" id="setInApps">
+              <span>Show "ModPaddock" in Windows Start Menu / system app search</span>
+            </label>
           </div>
+        </div>
+
+        <div class="toolbar">
+          <button class="btn" type="button" id="detectBtn">Auto-detect game folder</button>
+          <button class="btn primary" type="button" id="settingsSaveBtn">Save settings</button>
+          <button class="btn" type="button" id="exportBtn">Export backup JSON</button>
+          <button class="btn danger" type="button" id="shutdownBtn">Quit server</button>
+        </div>
           <p class="muted" id="settingsInfo"></p>
         </div>
       </section>
@@ -1667,6 +1680,22 @@ async function loadSettings() {
     document.getElementById("setModsDir").value = s.mods_dir || "";
     document.getElementById("setDisabledDir").value = s.disabled_dir || "";
     document.getElementById("setApiKey").value = s.api_key || "";
+
+    if (s.webgl && typeof s.webgl === "object") {
+      if (s.webgl.primary || s.webgl.secondary) {
+        applyGlColors(
+          s.webgl.primary || state.glPrimary,
+          s.webgl.secondary || state.glSecondary
+        );
+      }
+    }
+
+    const autoStartEl = document.getElementById("setAutoStart");
+    if (autoStartEl) autoStartEl.checked = Boolean(s.auto_start);
+
+    const inAppsEl = document.getElementById("setInApps");
+    if (inAppsEl) inAppsEl.checked = Boolean(s.in_apps);
+
     document.getElementById("settingsInfo").textContent = s.game_dir
       ? `Detected game dir: ${s.game_dir}`
       : "No BeamNG folder configured yet. Try Auto-detect.";
@@ -1676,23 +1705,48 @@ async function loadSettings() {
 }
 
 async function saveSettings() {
-  applyTheme(document.getElementById("setTheme").value);
-  applyGlColors(
-    document.getElementById("setGlPrimary").value,
-    document.getElementById("setGlSecondary").value
-  );
-  applyRenderMode(document.getElementById("setRenderMode").value);
+  const theme = document.getElementById("setTheme").value;
+  const renderMode = document.getElementById("setRenderMode").value;
+  const glPrimary = document.getElementById("setGlPrimary").value;
+  const glSecondary = document.getElementById("setGlSecondary").value;
+
+  applyTheme(theme);
+  applyGlColors(glPrimary, glSecondary);
+  applyRenderMode(renderMode);
+
   try {
-    await api("/api/settings", {
+    const res = await api("/api/settings", {
       method: "POST",
       body: {
         game_dir: document.getElementById("setGameDir").value,
         mods_dir: document.getElementById("setModsDir").value,
         disabled_dir: document.getElementById("setDisabledDir").value,
         api_key: document.getElementById("setApiKey").value,
+        webgl: {
+          primary: glPrimary,
+          secondary: glSecondary,
+          theme,
+          render_mode: renderMode,
+        },
+        auto_start: document.getElementById("setAutoStart").checked,
+        in_apps: document.getElementById("setInApps").checked,
       },
     });
-    toast("Settings saved", "ok");
+
+    const errors = [];
+    if (res.auto_start && res.auto_start.ok === false) {
+      errors.push("startup: " + res.auto_start.error);
+    }
+    if (res.in_apps && res.in_apps.ok === false) {
+      errors.push("Start Menu: " + res.in_apps.error);
+    }
+
+    if (errors.length) {
+      toast("Saved, but: " + errors.join(" | "), "error", 6000);
+    } else {
+      toast("Settings saved", "ok");
+    }
+
     loadStatus();
     loadSettings();
   } catch (e) {
@@ -1893,6 +1947,47 @@ document.getElementById("exportBtn").addEventListener("click", () => {
   window.open("/api/export", "_blank");
 });
 
+document.getElementById("shutdownBtn")?.addEventListener("click", async () => {
+  if (!confirm("Quit the local ModPaddock server?")) return;
+  try {
+    await api("/api/shutdown", { method: "POST" });
+    toast("Server shutting down...", "ok");
+    setTimeout(() => {
+      document.body.innerHTML =
+        '<div style="padding:40px;text-align:center;font-family:system-ui;color:#94a3b8">ModPaddock server stopped. You can close this tab.</div>';
+    }, 300);
+  } catch (e) {
+    toast("Shutdown failed: " + e.message, "error");
+  }
+});
+
+const exportBtn = document.getElementById("exportBtn");
+
+exportBtn?.addEventListener("click", async () => {
+  try {
+    const webgl = typeof getWebglExportSettings === "function" ? getWebglExportSettings() : {};
+    await api("/api/settings", {
+      method: "POST",
+      body: { webgl },
+    }).catch(() => {});
+
+    const res = await fetch("/api/export");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    data.webgl = { ...(data.webgl || {}), ...webgl };
+
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "modpaddock-export.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    toast("Export failed: " + err.message, "error", 5000);
+  }
+});
+
 const importBtn = document.getElementById("importBtn");
 const importFileInput = document.getElementById("importFileInput");
 
@@ -1909,14 +2004,26 @@ importFileInput?.addEventListener("change", async (e) => {
   try {
     const text = await file.text();
     const parsed = JSON.parse(text);
+    const backupObj = parsed && typeof parsed.data === "object" ? parsed.data : parsed;
+
     const res = await api("/api/import", {
       method: "POST",
-      body: { data: parsed, merge: true, apply_paths: false },
+      body: { data: backupObj, merge: true, apply_paths: true },
     });
+
+    if (backupObj?.webgl && typeof applyImportedWebglSettings === "function") {
+      applyImportedWebglSettings(backupObj.webgl);
+    }
+    if (typeof syncWebglSettings === "function") {
+      await syncWebglSettings().catch(() => {});
+    }
+
     toast(
       `Imported ${res.profiles_count ?? 0} profiles and ${res.installed_meta_count ?? 0} mod records`,
       "ok"
     );
+
+    if (typeof loadSettings === "function") await loadSettings();
     await loadStatus();
     await loadInstalled();
     await loadProfiles();
@@ -1924,6 +2031,37 @@ importFileInput?.addEventListener("change", async (e) => {
     toast("Import failed: " + err.message, "error", 5000);
   }
 });
+
+function getWebglExportSettings() {
+  return {
+    theme: document.getElementById("setTheme")?.value || document.documentElement.getAttribute("data-theme") || "dark",
+    render_mode: document.getElementById("setRenderMode")?.value || "standard",
+    color_primary: document.getElementById("setGlPrimary")?.value || state.glPrimary || DEFAULT_GL_PRIMARY,
+    color_secondary: document.getElementById("setGlSecondary")?.value || state.glSecondary || DEFAULT_GL_SECONDARY,
+  };
+}
+
+async function syncWebglSettings(overrideWebgl = null) {
+  const payload = overrideWebgl ? { ...getWebglExportSettings(), ...overrideWebgl } : getWebglExportSettings();
+  await api("/api/settings", {
+    method: "POST",
+    body: { webgl: payload },
+  });
+}
+
+function applyImportedWebglSettings(settings) {
+  if (!settings || typeof settings !== "object") return;
+  if (settings.theme) {
+    applyTheme(settings.theme);
+  }
+  applyGlColors(
+    settings.color_primary || state.glPrimary,
+    settings.color_secondary || state.glSecondary
+  );
+  if (settings.render_mode) {
+    applyRenderMode(settings.render_mode);
+  }
+}
 
 document.addEventListener("DOMContentLoaded", () => {
   let savedTheme = "dark";
