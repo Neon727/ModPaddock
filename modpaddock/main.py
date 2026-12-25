@@ -88,6 +88,9 @@ class SettingsBody(BaseModel):
     mods_dir: Optional[str] = None
     disabled_dir: Optional[str] = None
     api_key: Optional[str] = None
+    webgl: Optional[dict] = None
+    auto_start: Optional[bool] = None
+    in_apps: Optional[bool] = None
 
 
 class ProfileBody(BaseModel):
@@ -396,6 +399,9 @@ def api_settings_get():
         "mods_dir": state.get("mods_dir") or "",
         "disabled_dir": state.get("disabled_dir") or "",
         "api_key": state.get("api_key") or "",
+        "webgl": svc._sanitize_webgl(state.get("webgl")),
+        "auto_start": startup.is_auto_start_enabled(),
+        "in_apps": desktop_entry.is_in_apps(),
     }
 
 
@@ -410,10 +416,20 @@ def api_settings_set(body: SettingsBody, _=Depends(require_token)):
             s["disabled_dir"] = body.disabled_dir.strip() or None
         if body.api_key is not None:
             s["api_key"] = body.api_key.strip()
+        if body.webgl is not None:
+            cleaned = svc._sanitize_webgl(body.webgl)
+            s["webgl"] = {**(s.get("webgl") or {}), **cleaned}
 
     mutate_state(upd)
     reset_client()
-    return {"ok": True}
+
+    result: dict = {"ok": True}
+    if body.auto_start is not None:
+        result["auto_start"] = startup.set_auto_start(body.auto_start)
+    if body.in_apps is not None:
+        result["in_apps"] = desktop_entry.set_in_apps(body.in_apps)
+
+    return result
 
 
 @app.post("/api/detect")
