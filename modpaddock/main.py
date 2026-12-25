@@ -9,7 +9,7 @@ import webbrowser
 from pathlib import Path
 from typing import Optional
 import re
-
+import socket
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
