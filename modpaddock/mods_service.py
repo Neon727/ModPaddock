@@ -6,10 +6,11 @@ import threading
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
+from . import jbeam, modinfo, trash
 from .api_client import get_client
 from .state import (
-    TRASH_DIR,
     app_data_dir,
     append_history,
     load_state,
@@ -66,14 +67,7 @@ def _zip_contents(path: Path) -> tuple[dict, list[str]]:
     try:
         with zipfile.ZipFile(path) as zf:
             names = zf.namelist()
-            if "info.json" in names:
-                try:
-                    raw = zf.read("info.json").decode("utf-8-sig", errors="ignore")
-                    data = json.loads(raw)
-                    if isinstance(data, dict):
-                        info = data
-                except Exception:
-                    pass
+            info = modinfo.read(zf, names)
     except Exception:
         pass
 
@@ -104,6 +98,7 @@ def _zip_meta(path: Path) -> dict:
         "author": author,
         "version": str(version) if version is not None else None,
         "unique_id": str(unique_id) if unique_id else None,
+        "thumb": info.get("thumb"),
     }
 
 
@@ -272,6 +267,37 @@ def _clean_str(val) -> str | None:
     return s if s else None
 
 
+MAX_MODEL = 100_000_000
+
+
+def _model_entries(names: list[str]) -> list[str]:
+    return sorted(n for n in names if n.lower().startswith("vehicles/") and n.lower().endswith(".dae"))
+
+
+def list_models(filename: str) -> list[str]:
+    path, _subdir, _enabled = _find_file(filename)
+    if not path:
+        raise FileNotFoundError(filename)
+    return _model_entries(_zip_contents(path)[1])
+
+
+def read_model(filename: str, entry: str) -> bytes:
+    if entry not in list_models(filename):
+        raise FileNotFoundError(entry)
+    with zipfile.ZipFile(_find_file(filename)[0]) as zf:
+        if zf.getinfo(entry).file_size > MAX_MODEL:
+            raise ValueError("Model is too large to preview")
+        return zf.read(entry)
+
+
+def read_parts(filename: str) -> dict:
+    path, _subdir, _enabled = _find_file(filename)
+    if not path:
+        raise FileNotFoundError(filename)
+    with zipfile.ZipFile(path) as zf:
+        return jbeam.read(zf)
+
+
 def scan_installed() -> list[dict]:
     state = load_state()
     mods_root, disabled = _mods_root_and_disabled(state)
@@ -291,10 +317,19 @@ def scan_installed() -> list[dict]:
             meta = dict(installed_state.get(filename, {}) or {})
             zip_meta = _zip_meta(path)
 
-            title = _clean_str(meta.get("title")) or _clean_str(zip_meta.get("title")) or path.stem
-            author = _clean_str(meta.get("author")) or _clean_str(zip_meta.get("author")) or "Unknown"
-            version = _clean_str(meta.get("version")) or _clean_str(zip_meta.get("version"))
-            unique_id = _clean_str(meta.get("unique_id")) or _clean_str(zip_meta.get("unique_id"))
+            # Repository details win for linked mods; otherwise trust the archive.
+            first, second = (meta, zip_meta) if meta.get("repo_id") else (zip_meta, meta)
+
+            def pick(key):
+                return _clean_str(first.get(key)) or _clean_str(second.get(key))
+
+            title = pick("title") or path.stem
+            author = pick("author") or "Unknown"
+            version = pick("version")
+            unique_id = pick("unique_id")
+            image_url = meta.get("image_url")
+            if not image_url and zip_meta["thumb"]:
+                image_url = f"/api/thumb?filename={quote(filename)}&v={int(path.stat().st_mtime)}"
 
             if meta:
                 changed = False
@@ -320,11 +355,12 @@ def scan_installed() -> list[dict]:
                 "author": author,
                 "version": version,
                 "category": meta.get("category"),
-                "image_url": meta.get("image_url"),
+                "image_url": image_url,
                 "repo_id": meta.get("repo_id"),
                 "unique_id": unique_id,
                 "installed_at": meta.get("installed_at"),
                 "safety": _dangerous_files(path),
+                "has_model": bool(_model_entries(_zip_contents(path)[1])),
             })
 
     for subdir, bucket in _active_buckets(mods_root):
@@ -395,13 +431,18 @@ def _find_file(filename: str) -> tuple[Path | None, str | None, bool]:
 
 
 def _trash_file(path: Path) -> None:
-    TRASH_DIR.mkdir(parents=True, exist_ok=True)
     if not path.exists():
         return
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    dest = TRASH_DIR / f"{ts}_{path.name}"
-    # If this fails, let the error surface: never fall back to permanent deletion.
-    shutil.move(str(path), str(dest))
+    state = load_state()
+    mods_root, disabled = _mods_root_and_disabled(state)
+    subdir, enabled = "", True
+    # Disabled is checked first in case it sits inside the mods folder.
+    for root, is_enabled in ((disabled, False), (mods_root, True)):
+        if root and root in (path.parent, path.parent.parent):
+            subdir, enabled = ("" if path.parent == root else path.parent.name), is_enabled
+            break
+    meta = (state.get("installed", {}) or {}).get(path.name, {}) or {}
+    trash.put(path, subdir=subdir, enabled=enabled, meta=meta)
 
 
 def enable_mod(filename: str) -> None:
@@ -466,6 +507,39 @@ def delete_mod(filename: str) -> None:
     _trash_file(path)
     _remove_installed(filename)
     append_history({"action": "delete", "filename": filename})
+
+
+def read_thumbnail(filename: str) -> tuple[bytes, str]:
+    path, _subdir, _enabled = _find_file(filename)
+    name = _zip_meta(path)["thumb"] if path else None
+    if not name:
+        raise FileNotFoundError(filename)
+    with zipfile.ZipFile(path) as zf:
+        if zf.getinfo(name).file_size > modinfo.MAX_IMAGE:
+            raise FileNotFoundError(filename)
+        return zf.read(name), modinfo.IMAGE_TYPES[Path(name).suffix.lower()]
+
+
+def is_taken(filename: str) -> bool:
+    return _find_file(filename)[0] is not None
+
+
+def add_mod(upload: Path, filename: str, overwrite: bool = False) -> None:
+    """Move an uploaded zip into place. A replaced copy goes to the trash."""
+    if not zipfile.is_zipfile(upload):
+        raise ValueError("Cannot add file: not a valid .zip")
+    old, subdir, enabled = _find_file(filename)
+    if old and not overwrite:
+        raise FileExistsError(filename)
+    mods_root, disabled = _ensure_dirs(load_state())
+    target = mods_root if enabled or not old else disabled
+    target = target / subdir if old and subdir else target
+    while old:
+        _trash_file(old)
+        old = _find_file(filename)[0]
+    _remove_installed(filename)
+    shutil.move(str(upload), str(target / filename))
+    append_history({"action": "add", "filename": filename})
 
 
 def install_mod(mod_id: int, job: dict) -> dict:

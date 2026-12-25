@@ -1,5 +1,6 @@
 import argparse
 import json
+import mimetypes
 import os
 import secrets
 import sys
@@ -13,7 +14,7 @@ import socket
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -24,7 +25,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-from . import desktop_entry, startup
+from . import desktop_entry, startup, trash
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
@@ -59,12 +60,19 @@ def _static_dir() -> Path:
 
 
 
+# Some Windows registries map .js to text/plain, which blocks module scripts.
+mimetypes.add_type("text/javascript", ".js")
+app.mount("/vendor", StaticFiles(directory=str(_static_dir() / "vendor")), name="vendor")
+
+
 def require_token(request: Request) -> None:
     if request.headers.get("x-mp-token") != TOKEN:
         raise HTTPException(status_code=403, detail="Invalid or missing session token")
 
 
 def _api_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, FileExistsError):
+        return HTTPException(status_code=409, detail="A mod with this filename already exists")
     if isinstance(exc, ValueError):
         return HTTPException(status_code=400, detail=str(exc))
     if isinstance(exc, FileNotFoundError):
@@ -224,6 +232,95 @@ def api_delete(body: FilenameBody, _=Depends(require_token)):
     except Exception as e:
         raise _api_error(e)
     return {"ok": True}
+
+
+TAKEN = "Cannot add file: filename already taken"
+
+
+@app.get("/api/thumb")
+def api_thumb(filename: str):
+    try:
+        data, media_type = svc.read_thumbnail(filename)
+    except Exception as e:
+        raise _api_error(e)
+    return Response(data, media_type=media_type, headers={"X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/api/add/check")
+def api_add_check(filename: str):
+    try:
+        return {"taken": svc.is_taken(filename)}
+    except Exception as e:
+        raise _api_error(e)
+
+
+@app.post("/api/add")
+async def api_add(request: Request, filename: str, overwrite: bool = False, _=Depends(require_token)):
+    upload = None
+    try:
+        if svc.is_taken(filename) and not overwrite:
+            raise HTTPException(409, TAKEN)
+        mods_root, _disabled = svc._ensure_dirs(load_state())
+        if not mods_root:
+            raise ValueError("BeamNG mods folder not configured")
+        upload = mods_root / f".upload-{uuid.uuid4().hex}.part"
+        with upload.open("wb") as out:
+            async for chunk in request.stream():
+                out.write(chunk)
+        svc.add_mod(upload, filename, overwrite)
+    except HTTPException:
+        raise
+    except FileExistsError:
+        raise HTTPException(409, TAKEN)
+    except Exception as e:
+        raise _api_error(e)
+    finally:
+        if upload:
+            upload.unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@app.get("/api/models")
+def api_models(filename: str):
+    try:
+        return {"models": svc.list_models(filename)}
+    except Exception as e:
+        raise _api_error(e)
+
+
+@app.get("/api/model")
+def api_model(filename: str, entry: str):
+    try:
+        data = svc.read_model(filename, entry)
+    except Exception as e:
+        raise _api_error(e)
+    return Response(data, media_type="model/vnd.collada+xml", headers={"X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/api/parts")
+def api_parts(filename: str):
+    try:
+        return svc.read_parts(filename)
+    except Exception as e:
+        raise _api_error(e)
+
+
+@app.get("/api/trash")
+def api_trash():
+    return {"items": trash.list_items()}
+
+
+class RestoreBody(BaseModel):
+    id: str
+
+
+@app.post("/api/trash/restore")
+def api_trash_restore(body: RestoreBody, _=Depends(require_token)):
+    try:
+        filename = trash.restore(body.id)
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True, "filename": filename}
 
 
 @app.get("/api/categories")
