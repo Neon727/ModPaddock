@@ -431,6 +431,13 @@ def api_settings_set(body: SettingsBody, _=Depends(require_token)):
 
     return result
 
+@app.post("/api/shutdown")
+def api_shutdown(_=Depends(require_token)):
+    global _uvicorn_server
+    if _uvicorn_server is not None:
+        _uvicorn_server.should_exit = True
+        return {"ok": True}
+    return {"ok": False, "detail": "Server handle unavailable"}
 
 @app.post("/api/detect")
 def api_detect(_=Depends(require_token)):
@@ -462,22 +469,42 @@ def api_import(body: ImportBody, _=Depends(require_token)):
         raise _api_error(e)
     return res
 
+def _is_already_running(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.4):
+            return True
+    except OSError:
+        return False
+
+
 def launch(port: int = 8765, open_browser: bool = True) -> None:
+    global _uvicorn_server
     svc.bootstrap()
+
+    if _is_already_running(port):
+        url = f"http://127.0.0.1:{port}/"
+        print(f"ModPaddock is already running at {url}")
+        if open_browser:
+            webbrowser.open(url)
+        return
+
     if open_browser:
         threading.Timer(
             0.9, lambda: webbrowser.open(f"http://127.0.0.1:{port}/")
         ).start()
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    _uvicorn_server = uvicorn.Server(config)
+    _uvicorn_server.run()
 
 
 def cli() -> None:
     parser = argparse.ArgumentParser(description="ModPaddock local manager")
     parser.add_argument("--port", type=int, default=int(os.environ.get("MODPADDOCK_PORT", "8765")))
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--startup", action="store_true", help="Launched from system startup")
     args = parser.parse_args()
     launch(port=args.port, open_browser=not args.no_browser)
-
 
 if __name__ == "__main__":
     cli()
