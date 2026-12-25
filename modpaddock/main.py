@@ -23,7 +23,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-
+from . import desktop_entry, startup
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
