@@ -25,19 +25,19 @@ ModPaddock runs a local FastAPI server and browser UI backed by the BeamNG Pytho
 ## Preview
 
 ### Installed
-![Installed mods view](preview/demo-installed.png)
+![Installed mods view](https://github.com/Neon727/ModPaddock/blob/main/preview/demo-installed.png)
 
 ### Profiles
-![Profiles view](preview/demo-profiles.png)
+![Profiles view](https://github.com/Neon727/ModPaddock/blob/main/preview/demo-profiles.png)
 
 ### Browse Repo
-![Repository browser view](preview/demo-repo.png)
+![Repository browser view](https://github.com/Neon727/ModPaddock/blob/main/preview/demo-repo.png)
 
 ### Settings
-![Settings view](preview/demo-settings.png)
+![Settings view](https://github.com/Neon727/ModPaddock/blob/main/preview/demo-settings.png)
 
 ### WebGL Shader
-![WebGL Demo](preview/demo-webgl.gif)
+![WebGL Demo](https://github.com/Neon727/ModPaddock/blob/main/preview/demo-webgl.gif)
 
 ## Requirements and launch
 
