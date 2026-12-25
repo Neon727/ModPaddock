@@ -143,6 +143,37 @@ def _candidate_bases() -> list[Path]:
         )
     return bases
 
+DEFAULT_WEBGL_PRIMARY = "#f0c040"
+DEFAULT_WEBGL_SECONDARY = "#b45309"
+
+
+def _sanitize_webgl(raw) -> dict:
+    if not isinstance(raw, dict):
+        raw = {}
+
+    def _hex(value, fallback):
+        if isinstance(value, str) and len(value) == 7 and value.startswith("#"):
+            try:
+                int(value[1:], 16)
+                return value.lower()
+            except ValueError:
+                pass
+        return fallback
+
+    theme = raw.get("theme")
+    if theme not in ("dark", "light"):
+        theme = "dark"
+
+    render_mode = raw.get("render_mode") or raw.get("renderMode")
+    if render_mode not in ("standard", "webgl"):
+        render_mode = "standard"
+
+    return {
+        "primary": _hex(raw.get("primary"), DEFAULT_WEBGL_PRIMARY),
+        "secondary": _hex(raw.get("secondary"), DEFAULT_WEBGL_SECONDARY),
+        "theme": theme,
+        "render_mode": render_mode,
+    }
 
 def detect_and_configure() -> dict:
     detected_game: Path | None = None
