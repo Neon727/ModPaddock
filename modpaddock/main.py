@@ -25,7 +25,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-from . import desktop_entry, startup, trash, gamemodels
+from . import desktop_entry, startup, trash
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
@@ -100,6 +100,7 @@ class ImportBody(BaseModel):
 
 class SettingsBody(BaseModel):
     game_dir: Optional[str] = None
+    install_dir: Optional[str] = None
     mods_dir: Optional[str] = None
     disabled_dir: Optional[str] = None
     api_key: Optional[str] = None
@@ -236,15 +237,6 @@ def api_delete(body: FilenameBody, _=Depends(require_token)):
 
 TAKEN = "Cannot add file: filename already taken"
 
-TEXTURE_CTYPES = {
-    ".dds": "image/vnd-ms.dds",
-    ".tga": "image/x-tga",
-    ".png": "image/png",
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".webp": "image/webp",
-    ".bmp": "image/bmp",
-}
 
 @app.get("/api/thumb")
 def api_thumb(filename: str):
@@ -292,7 +284,20 @@ async def api_add(request: Request, filename: str, overwrite: bool = False, _=De
 @app.get("/api/models")
 def api_models(filename: str):
     try:
-        return {"models": svc.list_models(filename)}
+        return svc.list_models(filename)
+    except Exception as e:
+        raise _api_error(e)
+
+
+class FindBody(BaseModel):
+    filename: str
+    meshes: list[str]
+
+
+@app.post("/api/models/find")
+def api_models_find(body: FindBody, _=Depends(require_token)):
+    try:
+        return {"models": svc.find_models(body.filename, body.meshes)}
     except Exception as e:
         raise _api_error(e)
 
@@ -313,10 +318,11 @@ def api_parts(filename: str):
     except Exception as e:
         raise _api_error(e)
 
-@app.get("/api/textures")
-def api_textures(filename: str):
+
+@app.get("/api/materials")
+def api_materials(filename: str):
     try:
-        return {"textures": svc.list_textures(filename)}
+        return svc.read_materials(filename)
     except Exception as e:
         raise _api_error(e)
 
@@ -324,94 +330,11 @@ def api_textures(filename: str):
 @app.get("/api/texture")
 def api_texture(filename: str, entry: str):
     try:
-        data, ctype = svc.read_texture(filename, entry)
-        return Response(data, media_type=ctype, headers={
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "public, max-age=3600",
-        })
-    except FileNotFoundError:
-        # Fallback: mod references a stock base-game texture (wheels, common parts, etc.)
-        game_dir = load_state().get("game_dir")
-        if game_dir:
-            candidates = [entry]
-            if entry.lower().startswith("content/"):
-                candidates.append(entry[8:])
-            for cand in candidates:
-                try:
-                    data = gamemodels.read_game_file(game_dir, cand)
-                    ext = Path(cand).suffix.lower()
-                    ctype = TEXTURE_CTYPES.get(ext, "application/octet-stream")
-                    return Response(data, media_type=ctype, headers={
-                        "X-Content-Type-Options": "nosniff",
-                        "Cache-Control": "public, max-age=3600",
-                    })
-                except Exception:
-                    continue
-        raise HTTPException(404, "Texture not found")
+        data = svc.read_texture(filename, entry)
     except Exception as e:
         raise _api_error(e)
+    return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=300"})
 
-
-@app.get("/api/materials")
-def api_materials(filename: str):
-    try:
-        return {"materials": svc.read_materials(filename)}
-    except Exception as e:
-        raise _api_error(e)
-
-
-@app.get("/api/game/vehicles")
-def api_game_vehicles():
-    game_dir = load_state().get("game_dir")
-    if not game_dir:
-        return {"vehicles": [], "error": "game_dir not set"}
-    try:
-        return {"vehicles": gamemodels.list_game_vehicles(game_dir)}
-    except Exception as e:
-        raise _api_error(e)
-
-
-@app.get("/api/game/models")
-def api_game_models(vehicle: str):
-    game_dir = load_state().get("game_dir")
-    if not game_dir:
-        raise HTTPException(400, "game_dir not configured")
-    try:
-        return {"models": gamemodels.list_game_models(game_dir, vehicle)}
-    except Exception as e:
-        raise _api_error(e)
-
-
-@app.get("/api/game/materials")
-def api_game_materials(vehicle: str):
-    game_dir = load_state().get("game_dir")
-    if not game_dir:
-        raise HTTPException(400, "game_dir not configured")
-    try:
-        return {"materials": gamemodels.read_game_materials(game_dir, vehicle)}
-    except Exception as e:
-        raise _api_error(e)
-
-
-@app.get("/api/game/file")
-def api_game_file(path: str):
-    game_dir = load_state().get("game_dir")
-    if not game_dir:
-        raise HTTPException(400, "game_dir not configured")
-    try:
-        data = gamemodels.read_game_file(game_dir, path)
-    except Exception as e:
-        raise _api_error(e)
-    ext = Path(path).suffix.lower()
-    ctype = TEXTURE_CTYPES.get(ext)
-    if not ctype and ext == ".dae":
-        ctype = "model/vnd.collada+xml"
-    if not ctype and ext == ".json":
-        ctype = "application/json"
-    return Response(data, media_type=ctype or "application/octet-stream", headers={
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "public, max-age=3600",
-    })
 
 @app.get("/api/trash")
 def api_trash():
@@ -614,6 +537,7 @@ def api_settings_get():
     state = load_state()
     return {
         "game_dir": state.get("game_dir") or "",
+        "install_dir": state.get("install_dir") or "",
         "mods_dir": state.get("mods_dir") or "",
         "disabled_dir": state.get("disabled_dir") or "",
         "api_key": state.get("api_key") or "",
@@ -626,6 +550,8 @@ def api_settings_get():
 @app.post("/api/settings")
 def api_settings_set(body: SettingsBody, _=Depends(require_token)):
     def upd(s):
+        if body.install_dir is not None:
+            s["install_dir"] = body.install_dir.strip().strip('"') or None
         if body.game_dir is not None:
             s["game_dir"] = body.game_dir.strip() or None
         if body.mods_dir is not None:

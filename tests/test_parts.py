@@ -34,3 +34,15 @@ def test_parts_read_from_jbeam(env):
 
 def test_broken_file_is_skipped():
     assert jbeam.loads('{"a": [1 2') is None
+
+
+def test_translated_names_and_slot_offsets():
+    part = jbeam._part("pigeon", {
+        "information": {"name": {"txt": "ui.x.name.BRAND BRAND", "ctx": {
+            "brand1": "ui.vehicleconfig.brand.Ibishu", "brand2": "ui.vehicleconfig.model.Pigeon"}}},
+        "slots": [["type", "default", "description"],
+                  ["wheel", "w", "ui.slot.Wheels", {"nodeOffset": {"x": 0.6, "y": -1, "z": 0.3}}]],
+    })
+    assert part["name"] == "Ibishu Pigeon"
+    assert part["slots"][0]["label"] == "Wheels"
+    assert part["slots"][0]["offset"] == [0.6, -1, 0.3]

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-from . import jbeam, modinfo, trash
+from . import gameassets, jbeam, materials, modinfo, trash
 from .api_client import get_client
 from .state import (
     app_data_dir,
@@ -274,85 +274,59 @@ def _model_entries(names: list[str]) -> list[str]:
     return sorted(n for n in names if n.lower().startswith("vehicles/") and n.lower().endswith(".dae"))
 
 
-def list_models(filename: str) -> list[str]:
+def _install_dir():
+    return gameassets.find_install(load_state().get("install_dir"))
+
+
+def _open_mod(filename: str) -> gameassets.Assets:
     path, _subdir, _enabled = _find_file(filename)
     if not path:
         raise FileNotFoundError(filename)
-    return _model_entries(_zip_contents(path)[1])
+    return gameassets.Assets(path, _install_dir())
+
+
+def list_models(filename: str) -> dict:
+    """Models to load up front: the mod's own and the stock vehicle it builds on."""
+    with _open_mod(filename) as assets:
+        entries = [n for n in _model_entries(assets.namelist())
+                   if assets.from_mod(n) or not n.lower().startswith("vehicles/common/")]
+        return {
+            "models": entries,
+            "own": [n for n in entries if assets.from_mod(n)],
+            "game": _install_dir() is not None,
+        }
+
+
+def find_models(filename: str, meshes: list[str]) -> list[str]:
+    """Shared models that hold any of the given meshes."""
+    with _open_mod(filename) as assets:
+        shared = [n for n in _model_entries(assets.namelist()) if n.lower().startswith("vehicles/common/")]
+        return gameassets.models_containing(assets, shared, set(meshes))
 
 
 def read_model(filename: str, entry: str) -> bytes:
-    if entry not in list_models(filename):
-        raise FileNotFoundError(entry)
-    with zipfile.ZipFile(_find_file(filename)[0]) as zf:
-        if zf.getinfo(entry).file_size > MAX_MODEL:
+    with _open_mod(filename) as assets:
+        if entry not in _model_entries(assets.namelist()):
+            raise FileNotFoundError(entry)
+        if assets.getinfo(entry).file_size > MAX_MODEL:
             raise ValueError("Model is too large to preview")
-        return zf.read(entry)
+        return assets.read(entry)
 
 
 def read_parts(filename: str) -> dict:
-    path, _subdir, _enabled = _find_file(filename)
-    if not path:
-        raise FileNotFoundError(filename)
-    with zipfile.ZipFile(path) as zf:
-        return jbeam.read(zf)
-
-TEXTURE_EXTS = (".dds", ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".webp")
-MAX_TEXTURE = 50_000_000
-
-
-def list_textures(filename: str) -> list[str]:
-    path, _subdir, _enabled = _find_file(filename)
-    if not path:
-        raise FileNotFoundError(filename)
-    return sorted(
-        e for e in _zip_contents(path)[1]
-        if e.lower().endswith(TEXTURE_EXTS)
-    )
-
-
-def read_texture(filename: str, entry: str) -> tuple[bytes, str]:
-    path, _subdir, _enabled = _find_file(filename)
-    if not path:
-        raise FileNotFoundError(filename)
-    names = _zip_contents(path)[1]
-    if entry not in names:
-        raise FileNotFoundError(entry)
-    ext = Path(entry).suffix.lower()
-    ctype = {
-        ".dds": "image/vnd-ms.dds",
-        ".tga": "image/x-tga",
-        ".webp": "image/webp",
-        ".bmp": "image/bmp",
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-    }.get(ext, "application/octet-stream")
-    with zipfile.ZipFile(path) as zf:
-        if zf.getinfo(entry).file_size > MAX_TEXTURE:
-            raise ValueError("Texture is too large to preview")
-        return zf.read(entry), ctype
+    with _open_mod(filename) as assets:
+        return jbeam.read(assets)
 
 
 def read_materials(filename: str) -> dict:
-    path, _subdir, _enabled = _find_file(filename)
-    if not path:
-        raise FileNotFoundError(filename)
-    out: dict = {}
-    with zipfile.ZipFile(path) as zf:
-        for name in zf.namelist():
-            if not name.lower().endswith(".materials.json"):
-                continue
-            try:
-                raw = zf.read(name).decode("utf-8-sig", errors="ignore")
-                for _ in range(2):
-                    raw = modinfo._JSONC.sub(lambda m: m.group(1) or "", raw)
-                data = json.loads(raw, strict=False)
-            except Exception:
-                continue
-            if isinstance(data, dict):
-                out.update({k: v for k, v in data.items() if isinstance(v, dict)})
-    return out
+    with _open_mod(filename) as assets:
+        return materials.read(assets)
+
+
+def read_texture(filename: str, entry: str) -> bytes:
+    with _open_mod(filename) as assets:
+        return materials.texture_png(assets, entry)
+
 
 def scan_installed() -> list[dict]:
     state = load_state()

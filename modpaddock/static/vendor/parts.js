@@ -3,14 +3,15 @@ export function buildTree(parts, picks) {
   const optionsFor = allow => Object.keys(parts)
     .filter(id => parts[id].types.some(t => allow.includes(t)))
     .sort((a, b) => parts[a].name.localeCompare(parts[b].name));
-  const used = new Set();
+  const used = new Map();
 
-  function node(slot, seen) {
+  function node(slot, seen, offset) {
     const options = optionsFor(slot.allow);
     let id = picks[slot.type] ?? slot.default;
     if (id && !parts[id]) id = picks[slot.type] === undefined ? "" : id;
     const part = parts[id] && !seen.has(id) ? parts[id] : null;
-    if (part) used.add(id);
+    const total = slot.offset ? offset.map((v, i) => v + slot.offset[i]) : offset;
+    if (part) used.set(id, total);
     const next = part ? new Set(seen).add(id) : seen;
     return {
       type: slot.type,
@@ -19,13 +20,14 @@ export function buildTree(parts, picks) {
       selected: part ? id : "",
       // The default lives in the game files, so it cannot be drawn.
       external: !part && slot.default && !parts[slot.default] ? slot.default : "",
-      children: part ? sorted(part.slots, next) : [],
+      children: part ? sorted(part.slots, next, total) : [],
     };
   }
-  const sorted = (slots, seen) => slots.map(s => node(s, seen)).sort((a, b) => a.label.localeCompare(b.label));
+  const sorted = (slots, seen, offset = [0, 0, 0]) => slots.map(s => node(s, seen, offset)).sort((a, b) => a.label.localeCompare(b.label));
 
   // A full vehicle starts at "main". Add-on mods start at slots no part here provides.
-  let roots = Object.keys(parts).filter(id => parts[id].types.includes("main"));
+  let roots = Object.keys(parts).filter(id => parts[id].types.includes("main"))
+    .sort((a, b) => Number(!!parts[b].mod) - Number(!!parts[a].mod));
   let top;
   if (roots.length) {
     top = sorted([{ type: "main", allow: ["main"], default: roots[0], label: "Vehicle" }], new Set());
@@ -35,6 +37,10 @@ export function buildTree(parts, picks) {
     top = sorted(orphans.map(t => ({ type: t, allow: [t], default: optionsFor([t])[0], label: t })), new Set());
   }
 
-  const meshes = new Set([...used].flatMap(id => parts[id].meshes));
-  return { top, meshes };
+  const meshes = new Set([...used.keys()].flatMap(id => parts[id].meshes));
+  const place = [...used].flatMap(([id, [x, y, z]]) =>
+    (parts[id].place || parts[id].meshes.map(mesh => ({ mesh }))).map(p =>
+      // The sideways offset is mirrored for parts on the other side.
+      p.pos ? { ...p, pos: [p.pos[0] + Math.sign(p.pos[0]) * x, p.pos[1] + y, p.pos[2] + z] } : p));
+  return { top, meshes, place };
 }

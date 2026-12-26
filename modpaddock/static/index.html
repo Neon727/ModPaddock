@@ -599,8 +599,12 @@
       <section class="view" id="view-settings">
         <div class="form-grid">
           <div class="field">
-            <label for="setGameDir">BeamNG game folder</label>
+            <label for="setGameDir">BeamNG user folder (holds mods)</label>
             <input id="setGameDir">
+          </div>
+          <div class="field">
+            <label for="setInstallDir">BeamNG install folder (for 3D preview; blank = find in Steam)</label>
+            <input id="setInstallDir">
           </div>
           <div class="field">
             <label for="setModsDir">Active mods folder (e.g. mods/)</label>
@@ -1742,6 +1746,7 @@ async function loadSettings() {
   try {
     const s = await api("/api/settings");
     document.getElementById("setGameDir").value = s.game_dir || "";
+    document.getElementById("setInstallDir").value = s.install_dir || "";
     document.getElementById("setModsDir").value = s.mods_dir || "";
     document.getElementById("setDisabledDir").value = s.disabled_dir || "";
     document.getElementById("setApiKey").value = s.api_key || "";
@@ -1784,6 +1789,7 @@ async function saveSettings() {
       method: "POST",
       body: {
         game_dir: document.getElementById("setGameDir").value,
+        install_dir: document.getElementById("setInstallDir").value,
         mods_dir: document.getElementById("setModsDir").value,
         disabled_dir: document.getElementById("setDisabledDir").value,
         api_key: document.getElementById("setApiKey").value,

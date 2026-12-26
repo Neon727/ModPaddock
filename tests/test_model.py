@@ -12,7 +12,7 @@ def test_models_listed_and_served(env):
     flags = {m["filename"]: m["has_model"] for m in svc.scan_installed()}
     assert flags == {"a.zip": False, "b.zip": False, "car.zip": True}
     q = {"filename": "car.zip"}
-    assert client.get("/api/models", params=q).json() == {"models": ["vehicles/x/body.DAE"]}
+    assert client.get("/api/models", params=q).json()["models"] == ["vehicles/x/body.DAE"]
     assert client.get("/api/model", params={**q, "entry": "vehicles/x/body.DAE"}).text == "<COLLADA/>"
     for bad in ("vehicles/x/secret.txt", "art/prop.dae", "../state.json"):
         assert client.get("/api/model", params={**q, "entry": bad}).status_code == 404
