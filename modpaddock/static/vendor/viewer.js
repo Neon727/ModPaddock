@@ -104,6 +104,9 @@ function showParts(root, meshes, { parts, chosen, vars }, loadMissing) {
   const requested = new Set();
   const hasTree = Object.keys(parts).length > 0;
   if (!hasTree) meshes.forEach(m => extra.add(m));
+  // A few unlisted meshes in a mod are usually real parts, so show them. Many are more likely spares.
+  const loose = meshes.filter((m, i) => !referenced.has(meshName(m, i)) && !m.userData?.shared && !/occupant|dummy/i.test(meshName(m, i)));
+  if (loose.length <= 12) loose.forEach(m => extra.add(m));
 
   function render() {
     const tree = buildTree(parts, picks, vars);
@@ -234,7 +237,7 @@ window.openModelViewer = async function (filename, title) {
         const { scene } = loader.parse(await res.text(), "");
         const unwanted = [];
         scene.traverse(o => {
-          if (o.isLight || o.isCamera) unwanted.push(o);
+          if (o.isLight || o.isCamera || o.isLine || o.isPoints) unwanted.push(o);
           if (o.isMesh) {
             o.material = Array.isArray(o.material)
               ? o.material.map(m => materials.get(m.name))
