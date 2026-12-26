@@ -112,7 +112,7 @@ function showParts(root, meshes, { parts, chosen }, loadMissing) {
     });
     const scroll = root.scrollTop;
     root.replaceChildren(...tree.top.map(slotElement));
-    const others = named.filter(m => !referenced.has(m.name) && !m.mesh?.userData?.shared);
+    const others = named.filter(m => !referenced.has(m.name) && !m.mesh?.userData?.shared && !/occupant|dummy/i.test(m.name));
     if (others.length) {
       const box = group("other", hasTree ? `Other meshes (${others.length})` : "Meshes");
       box.open = !hasTree || box.open;
