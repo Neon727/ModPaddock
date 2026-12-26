@@ -1,5 +1,7 @@
 """Read the part and slot tree from a vehicle mod's .jbeam files."""
+import ast
 import json
+import operator
 import re
 import zipfile
 
@@ -66,7 +68,9 @@ def _xyz(value, fallback: int) -> list:
     if not isinstance(value, dict):
         return [fallback] * 3
     # Variables such as "$trackwidth" are not evaluated.
-    return [v if isinstance(v, (int, float)) else fallback for v in (value.get(k, fallback) for k in "xyz")]
+    # "$..." expressions are kept and worked out once all variables are known.
+    return [v if isinstance(v, (int, float)) or (isinstance(v, str) and v.startswith("$")) else fallback
+            for v in (value.get(k, fallback) for k in "xyz")]
 
 
 def _placements(table) -> list[dict]:
@@ -100,6 +104,47 @@ def _label(value, fallback: str) -> str:
         words = [short(v) for v in context.values() if isinstance(v, str)] if isinstance(context, dict) else []
         value = " ".join(words) or str(value.get("txt") or "").split(" ")[0]
     return short(value) if isinstance(value, str) and value else fallback
+
+
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+
+def _evaluate(text: str, variables: dict) -> float:
+    """Plain arithmetic on jbeam variables. Anything else is rejected."""
+    def walk(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.Name):
+            return variables["$" + node.id]
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -walk(node.operand)
+        if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
+            return _OPS[type(node.op)](walk(node.left), walk(node.right))
+        raise ValueError("unsupported expression")
+
+    return walk(ast.parse(text.removeprefix("$=").replace("$", "").strip(), mode="eval").body)
+
+
+def _resolve(values: list, variables: dict, fallback: int) -> list:
+    out = []
+    for value in values:
+        if isinstance(value, str):
+            try:
+                value = round(_evaluate(value, variables), 5)
+            except (ValueError, KeyError, SyntaxError, ZeroDivisionError, RecursionError):
+                value = fallback
+        out.append(value)
+    return out
+
+
+def _variables(raw: dict) -> dict:
+    header, rows = _rows(raw.get("variables"))
+    out = {}
+    for row in rows:
+        cells = dict(zip(header, row))
+        if isinstance(cells.get("name"), str) and isinstance(cells.get("default"), (int, float)):
+            out[cells["name"]] = cells["default"]
+    return out
 
 
 def _part(part_id: str, raw: dict) -> dict:
@@ -137,7 +182,7 @@ def _part(part_id: str, raw: dict) -> dict:
 
 def read(zf: zipfile.ZipFile) -> dict:
     """Return all parts, plus the slot choices of the vehicle's default config."""
-    parts, chosen = {}, {}
+    parts, chosen, own, tuned = {}, {}, {}, {}
     names = [n for n in zf.namelist() if n.lower().startswith("vehicles/")]
     for name in names:
         lower = name.lower()
@@ -146,14 +191,28 @@ def read(zf: zipfile.ZipFile) -> dict:
             for part_id, raw in (data.items() if isinstance(data, dict) else []):
                 if isinstance(raw, dict) and "slotType" in raw:
                     parts[part_id] = _part(part_id, raw)
+                    own[part_id] = _variables(raw)
                     if getattr(zf, "from_mod", None) and zf.from_mod(name):
                         parts[part_id]["mod"] = True
         elif lower.endswith("/info.json"):
             info = load(zf, name)
             default = info.get("default_pc") if isinstance(info, dict) else None
             config = load(zf, f"{name.rsplit('/', 1)[0]}/{default}.pc") if default else None
+            if isinstance(config, dict) and isinstance(config.get("vars"), dict):
+                tuned.update({k: v for k, v in config["vars"].items() if isinstance(v, (int, float))})
             if isinstance(config, dict) and isinstance(config.get("parts"), dict):
                 chosen.update({k: v for k, v in config["parts"].items() if isinstance(v, str)})
+    shared = {k: v for values in own.values() for k, v in values.items()}
+    for part_id, part in parts.items():
+        variables = {**shared, **own[part_id], **tuned}
+        for slot in part["slots"]:
+            if "offset" in slot:
+                slot["offset"] = _resolve(slot["offset"], variables, 0)
+        for place in part["place"]:
+            for key, fallback in (("pos", 0), ("rot", 0), ("scale", 1)):
+                if key in place:
+                    place[key] = _resolve(place[key], variables, fallback)
+
     # A mod that adds parts to a stock vehicle: show its parts rather than the stock ones.
     mine = [(i, p) for i, p in parts.items() if p.get("mod")]
     if mine and not any("main" in p["types"] for _i, p in mine):

@@ -32,9 +32,11 @@ export function buildTree(parts, picks) {
   if (roots.length) {
     top = sorted([{ type: "main", allow: ["main"], default: roots[0], label: "Vehicle" }], new Set());
   } else {
-    const provided = new Set(Object.values(parts).flatMap(p => p.slots.flatMap(s => s.allow)));
-    const orphans = [...new Set(Object.values(parts).flatMap(p => p.types))].filter(t => !provided.has(t));
-    top = sorted(orphans.map(t => ({ type: t, allow: [t], default: optionsFor([t])[0], label: t })), new Set());
+    const mine = Object.values(parts).filter(p => p.mod);
+    const shown = mine.length ? mine : Object.values(parts);
+    const provided = new Set(shown.flatMap(p => p.slots.flatMap(s => s.allow)));
+    const orphans = [...new Set(shown.flatMap(p => p.types))].filter(t => !provided.has(t));
+    top = sorted(orphans.map(t => ({ type: t, allow: [t], default: optionsFor([t]).find(id => parts[id].mod) ?? optionsFor([t])[0], label: t })), new Set());
   }
 
   const meshes = new Set([...used.keys()].flatMap(id => parts[id].meshes));

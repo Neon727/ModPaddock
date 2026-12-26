@@ -196,12 +196,12 @@ window.openModelViewer = async function (filename, title) {
     });
     const car = new THREE.Group();
     const meshes = [];
-    let failed = 0;
+    const failed = [];
 
     async function loadModel(entry) {
       try {
         const res = await fetch("/api/model?" + new URLSearchParams({ filename, entry }));
-        if (!res.ok) throw new Error(res.statusText);
+        if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail || res.statusText);
         const { scene } = loader.parse(await res.text(), "");
         const unwanted = [];
         scene.traverse(o => {
@@ -217,8 +217,9 @@ window.openModelViewer = async function (filename, title) {
         unwanted.forEach(o => o.removeFromParent());
         scene.userData.modelRoot = true;
         car.add(scene);
-      } catch {
-        failed++;
+      } catch (e) {
+        console.error("Could not load", entry, e);
+        failed.push(`${entry.split("/").pop()} (${e.message.slice(0, 120)})`);
       }
     }
     for (const entry of models) {
@@ -267,7 +268,7 @@ window.openModelViewer = async function (filename, title) {
     controls.update();
 
     status.textContent = "Drag to rotate, scroll to zoom." +
-      (failed ? ` ${failed} model file(s) could not be read.` : "") +
+      (failed.length ? ` Could not read: ${failed.join(", ")}.` : "") +
       (game === false ? " Game folder not found, so stock parts and textures are missing: set it in Settings." : "");
     if (materials.hasPaint()) {
       const select = document.createElement("select");

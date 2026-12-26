@@ -46,3 +46,16 @@ def test_translated_names_and_slot_offsets():
     assert part["name"] == "Ibishu Pigeon"
     assert part["slots"][0]["label"] == "Wheels"
     assert part["slots"][0]["offset"] == [0.6, -1, 0.3]
+
+
+def test_variables_set_positions(env):
+    client, _, mods, _ = env
+    part = '''{"car": {"slotType": "main",
+      "variables": [["name","type","unit","category","default"], ["$track","range","m","x",0.2]],
+      "slots": [["type","default","description"],["w","a","W",{"nodeOffset":{"x":"$=$track+0.5","y":"$track","z":"$nope"}}]],
+      "flexbodies": [["mesh","g"],["body",[],[],{"pos":{"x":"$=__import__('os')","y":0,"z":0}}]]}}'''
+    with zipfile.ZipFile(mods / "car.zip", "w") as zf:
+        zf.writestr("vehicles/x/car.jbeam", part)
+    car = client.get("/api/parts", params={"filename": "car.zip"}).json()["parts"]["car"]
+    assert car["slots"][0]["offset"] == [0.7, 0.2, 0]
+    assert car["place"][0]["pos"] == [0, 0, 0]
