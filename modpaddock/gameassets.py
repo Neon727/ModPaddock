@@ -42,7 +42,12 @@ class Assets:
             folders = {p[1].lower() for n in mod_zip.namelist()
                        if len(p := n.split("/")) > 2 and p[0].lower() == "vehicles"}
             available = {p.stem.lower(): p for p in (install / "content" / "vehicles").glob("*.zip")}
-            for name in ["common", *sorted(folders - {"common"})]:
+            vehicles = sorted(folders - {"common"})
+            # Mods such as snow chains add parts to dozens of cars. Loading all of
+            # them would stack unrelated vehicles, so preview the parts on their own.
+            if len(vehicles) > 2:
+                vehicles = []
+            for name in ["common", *vehicles]:
                 if name in available:
                     self._add(self._zip(available[name]))
         self._add(mod_zip)

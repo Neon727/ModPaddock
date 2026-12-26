@@ -19,3 +19,19 @@ def test_parts_mod_with_models_under_art(env):
     with zipfile.ZipFile(mods / "prop.zip", "w") as zf:
         zf.writestr("art/shapes/rock.dae", "x")
     assert not next(m for m in svc.scan_installed() if m["filename"] == "prop.zip")["has_model"]
+
+
+def test_mod_for_many_vehicles_skips_their_game_files(env, tmp_path):
+    from modpaddock import gameassets
+    game = tmp_path / "game" / "content" / "vehicles"
+    game.mkdir(parents=True)
+    for name in ("common", "a", "b", "c"):
+        with zipfile.ZipFile(game / f"{name}.zip", "w") as zf:
+            zf.writestr(f"vehicles/{name}/body.dae", "x")
+    mod = tmp_path / "chains.zip"
+    with zipfile.ZipFile(mod, "w") as zf:
+        for name in ("a", "b", "c"):
+            zf.writestr(f"vehicles/{name}/chain.jbeam", "{}")
+    with gameassets.Assets(mod, tmp_path / "game") as assets:
+        names = assets.namelist()
+    assert "vehicles/common/body.dae" in names and "vehicles/a/body.dae" not in names

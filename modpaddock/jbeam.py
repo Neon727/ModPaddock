@@ -194,7 +194,8 @@ def read(zf: zipfile.ZipFile) -> dict:
                 chosen.update({k: v for k, v in config["parts"].items() if isinstance(v, str)})
     # A mod that adds parts to a stock vehicle: show its parts rather than the stock ones.
     mine = [(i, p) for i, p in parts.items() if p.get("mod")]
-    if mine and not any("main" in p["types"] for _i, p in mine):
+    stock_vehicle = any("main" in p["types"] for p in parts.values())
+    if stock_vehicle and not any("main" in p["types"] for _i, p in mine):
         added: dict = {}
         for part_id, part in mine:
             for slot_type in part["types"]:
