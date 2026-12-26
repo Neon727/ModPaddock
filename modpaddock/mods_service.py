@@ -267,7 +267,7 @@ def _clean_str(val) -> str | None:
     return s if s else None
 
 
-MAX_MODEL = 100_000_000
+MAX_MODEL = 450_000_000
 
 
 def _model_entries(names: list[str]) -> list[str]:

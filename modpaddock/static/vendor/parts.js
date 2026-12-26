@@ -10,7 +10,8 @@ export function buildTree(parts, picks) {
     let id = picks[slot.type] ?? slot.default;
     if (id && !parts[id]) id = picks[slot.type] === undefined ? "" : id;
     const part = parts[id] && !seen.has(id) ? parts[id] : null;
-    const total = slot.offset ? offset.map((v, i) => v + slot.offset[i]) : offset;
+    // An inner slot's offset replaces the inherited one, it does not stack.
+    const total = slot.offset ?? offset;
     if (part) used.set(id, total);
     const next = part ? new Set(seen).add(id) : seen;
     return {
