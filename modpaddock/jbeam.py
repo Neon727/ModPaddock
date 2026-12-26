@@ -1,7 +1,5 @@
 """Read the part and slot tree from a vehicle mod's .jbeam files."""
-import ast
 import json
-import operator
 import re
 import zipfile
 
@@ -64,36 +62,6 @@ def _rows(table) -> tuple[list, list]:
     return table[0], [r for r in table[1:] if isinstance(r, list)]
 
 
-def _xyz(value, fallback: int) -> list:
-    if not isinstance(value, dict):
-        return [fallback] * 3
-    # Variables such as "$trackwidth" are not evaluated.
-    # "$..." expressions are kept and worked out once all variables are known.
-    return [v if isinstance(v, (int, float)) or (isinstance(v, str) and v.startswith("$")) else fallback
-            for v in (value.get(k, fallback) for k in "xyz")]
-
-
-def _placements(table) -> list[dict]:
-    """Mesh rows of a flexbody table. A bare dict row sets options for later rows."""
-    header = table[0] if isinstance(table, list) and table and isinstance(table[0], list) else []
-    if "mesh" not in header:
-        return []
-    column, shared, out = header.index("mesh"), {}, []
-    for row in table[1:]:
-        if isinstance(row, dict):
-            shared.update(row)
-        elif isinstance(row, list) and column < len(row) and isinstance(row[column], str):
-            if row[column] in ("SPOTLIGHT", "POINTLIGHT"):
-                continue
-            options = {**shared, **(row[-1] if isinstance(row[-1], dict) else {})}
-            place = {"mesh": row[column]}
-            if any(isinstance(options.get(k), dict) for k in ("pos", "rot", "scale")):
-                place.update(pos=_xyz(options.get("pos"), 0), rot=_xyz(options.get("rot"), 0),
-                             scale=_xyz(options.get("scale"), 1))
-            out.append(place)
-    return out
-
-
 def _label(value, fallback: str) -> str:
     """Readable text from a name that may be a translation key or object."""
     def short(text):
@@ -106,34 +74,33 @@ def _label(value, fallback: str) -> str:
     return short(value) if isinstance(value, str) and value else fallback
 
 
-_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+# Settings that move, turn or scale things. Values are worked out in the browser,
+# because they depend on which parts are fitted.
+_PLACE = re.compile(r"pos|rot|scale|node(Offset|Move|Rotate)\d*")
 
 
-def _evaluate(text: str, variables: dict) -> float:
-    """Plain arithmetic on jbeam variables. Anything else is rejected."""
-    def walk(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return node.value
-        if isinstance(node, ast.Name):
-            return variables["$" + node.id]
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
-            return -walk(node.operand)
-        if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
-            return _OPS[type(node.op)](walk(node.left), walk(node.right))
-        raise ValueError("unsupported expression")
-
-    return walk(ast.parse(text.removeprefix("$=").replace("$", "").strip(), mode="eval").body)
+def _place_options(options: dict) -> dict:
+    return {k: v for k, v in options.items() if _PLACE.fullmatch(k)}
 
 
-def _resolve(values: list, variables: dict, fallback: int) -> list:
-    out = []
-    for value in values:
-        if isinstance(value, str):
-            try:
-                value = round(_evaluate(value, variables), 5)
-            except (ValueError, KeyError, SyntaxError, ZeroDivisionError, RecursionError):
-                value = fallback
-        out.append(value)
+def _meshes(table, prop: bool = False) -> list[dict]:
+    """Mesh rows of a table. A bare dict row sets options for the rows after it."""
+    header = table[0] if isinstance(table, list) and table and isinstance(table[0], list) else []
+    if "mesh" not in header:
+        return []
+    column, shared, out = header.index("mesh"), {}, []
+    for row in table[1:]:
+        if isinstance(row, dict):
+            shared.update(row)
+        elif isinstance(row, list) and column < len(row) and isinstance(row[column], str):
+            if row[column] in ("SPOTLIGHT", "POINTLIGHT"):
+                continue
+            if prop:
+                # Props are posed from physics nodes, not from these settings.
+                out.append({"mesh": row[column], "prop": True})
+            else:
+                inline = row[-1] if isinstance(row[-1], dict) else {}
+                out.append({"mesh": row[column], **_place_options({**shared, **inline})})
     return out
 
 
@@ -142,9 +109,29 @@ def _variables(raw: dict) -> dict:
     out = {}
     for row in rows:
         cells = dict(zip(header, row))
-        if isinstance(cells.get("name"), str) and isinstance(cells.get("default"), (int, float)):
-            out[cells["name"]] = cells["default"]
+        value = cells.get("default")
+        if isinstance(cells.get("name"), str) and isinstance(value, (int, float, str)):
+            limits = (cells.get("min"), cells.get("max"))
+            # The game clamps to these limits, which may be listed in either order.
+            if isinstance(value, (int, float)) and all(isinstance(v, (int, float)) for v in limits):
+                value = min(max(value, min(limits)), max(limits))
+            out[cells["name"]] = value
     return out
+
+
+def _bounds(table) -> list | None:
+    """The box around a part's physics nodes: [minx, miny, minz, maxx, maxy, maxz]."""
+    header, rows = _rows(table)
+    if not all(k in header for k in ("posX", "posY", "posZ")):
+        return None
+    points = []
+    for row in rows:
+        point = [row[i] if i < len(row) else None for i in map(header.index, ("posX", "posY", "posZ"))]
+        if all(isinstance(v, (int, float)) for v in point):
+            points.append(point)
+    if not points:
+        return None
+    return [min(a) for a in zip(*points)] + [max(a) for a in zip(*points)]
 
 
 def _part(part_id: str, raw: dict) -> dict:
@@ -165,24 +152,28 @@ def _part(part_id: str, raw: dict) -> dict:
                 "default": str(cells.get("default") or ""),
                 "label": _label(cells.get("description"), slot),
             })
-            # Shifts everything fitted in this slot, such as wheels out to the axle ends.
-            if isinstance(row[-1], dict) and isinstance(row[-1].get("nodeOffset"), dict):
-                slots[-1]["offset"] = _xyz(row[-1]["nodeOffset"], 0)
-    # Prop positions are set relative to nodes, so only flexbodies are placed.
-    place = _placements(raw.get("flexbodies"))
-    place += [{"mesh": p["mesh"]} for p in _placements(raw.get("props"))]
+            # Options here are passed down to whatever is fitted in the slot.
+            extra = row[-1] if isinstance(row[-1], dict) else {}
+            options = _place_options(extra)
+            if isinstance(extra.get("variables"), dict):
+                options["variables"] = extra["variables"]
+            if options:
+                slots[-1]["options"] = options
+    place = _meshes(raw.get("flexbodies")) + _meshes(raw.get("props"), prop=True)
     return {
         "name": _label(info.get("name") if isinstance(info, dict) else None, part_id),
         "types": [t for t in (types if isinstance(types, list) else [types]) if isinstance(t, str)],
         "slots": slots,
         "meshes": [p["mesh"] for p in place],
         "place": place,
+        "vars": _variables(raw),
+        "bounds": _bounds(raw.get("nodes")),
     }
 
 
 def read(zf: zipfile.ZipFile) -> dict:
     """Return all parts, plus the slot choices of the vehicle's default config."""
-    parts, chosen, own, tuned = {}, {}, {}, {}
+    parts, chosen, tuned = {}, {}, {}
     names = [n for n in zf.namelist() if n.lower().startswith("vehicles/")]
     for name in names:
         lower = name.lower()
@@ -191,7 +182,6 @@ def read(zf: zipfile.ZipFile) -> dict:
             for part_id, raw in (data.items() if isinstance(data, dict) else []):
                 if isinstance(raw, dict) and "slotType" in raw:
                     parts[part_id] = _part(part_id, raw)
-                    own[part_id] = _variables(raw)
                     if getattr(zf, "from_mod", None) and zf.from_mod(name):
                         parts[part_id]["mod"] = True
         elif lower.endswith("/info.json"):
@@ -202,17 +192,6 @@ def read(zf: zipfile.ZipFile) -> dict:
                 tuned.update({k: v for k, v in config["vars"].items() if isinstance(v, (int, float))})
             if isinstance(config, dict) and isinstance(config.get("parts"), dict):
                 chosen.update({k: v for k, v in config["parts"].items() if isinstance(v, str)})
-    shared = {k: v for values in own.values() for k, v in values.items()}
-    for part_id, part in parts.items():
-        variables = {**shared, **own[part_id], **tuned}
-        for slot in part["slots"]:
-            if "offset" in slot:
-                slot["offset"] = _resolve(slot["offset"], variables, 0)
-        for place in part["place"]:
-            for key, fallback in (("pos", 0), ("rot", 0), ("scale", 1)):
-                if key in place:
-                    place[key] = _resolve(place[key], variables, fallback)
-
     # A mod that adds parts to a stock vehicle: show its parts rather than the stock ones.
     mine = [(i, p) for i, p in parts.items() if p.get("mod")]
     if mine and not any("main" in p["types"] for _i, p in mine):
@@ -221,4 +200,4 @@ def read(zf: zipfile.ZipFile) -> dict:
             for slot_type in part["types"]:
                 added.setdefault(slot_type, part_id)
         chosen.update(added)
-    return {"parts": parts, "chosen": chosen}
+    return {"parts": parts, "chosen": chosen, "vars": tuned}

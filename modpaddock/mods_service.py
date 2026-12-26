@@ -271,7 +271,19 @@ MAX_MODEL = 450_000_000
 
 
 def _model_entries(names: list[str]) -> list[str]:
-    return sorted(n for n in names if n.lower().startswith("vehicles/") and n.lower().endswith(".dae"))
+    return sorted(n for n in names if n.lower().startswith(("vehicles/", "art/")) and n.lower().endswith(".dae"))
+
+
+def _on_demand(entry: str) -> bool:
+    """Large shared libraries are loaded only when a fitted part needs them."""
+    return entry.lower().startswith(("vehicles/common/", "art/"))
+
+
+def _has_model(names: list[str]) -> bool:
+    models = _model_entries(names)
+    if any(n.lower().startswith("vehicles/") for n in models):
+        return True
+    return bool(models) and any(n.lower().startswith("vehicles/") and n.lower().endswith(".jbeam") for n in names)
 
 
 def _install_dir():
@@ -289,7 +301,7 @@ def list_models(filename: str) -> dict:
     """Models to load up front: the mod's own and the stock vehicle it builds on."""
     with _open_mod(filename) as assets:
         entries = [n for n in _model_entries(assets.namelist())
-                   if assets.from_mod(n) or not n.lower().startswith("vehicles/common/")]
+                   if not n.lower().startswith("art/") and (assets.from_mod(n) or not _on_demand(n))]
         return {
             "models": entries,
             "own": [n for n in entries if assets.from_mod(n)],
@@ -300,7 +312,7 @@ def list_models(filename: str) -> dict:
 def find_models(filename: str, meshes: list[str]) -> list[str]:
     """Shared models that hold any of the given meshes."""
     with _open_mod(filename) as assets:
-        shared = [n for n in _model_entries(assets.namelist()) if n.lower().startswith("vehicles/common/")]
+        shared = [n for n in _model_entries(assets.namelist()) if _on_demand(n)]
         return gameassets.models_containing(assets, shared, set(meshes))
 
 
@@ -390,7 +402,7 @@ def scan_installed() -> list[dict]:
                 "unique_id": unique_id,
                 "installed_at": meta.get("installed_at"),
                 "safety": _dangerous_files(path),
-                "has_model": bool(_model_entries(_zip_contents(path)[1])),
+                "has_model": _has_model(_zip_contents(path)[1]),
             })
 
     for subdir, bucket in _active_buckets(mods_root):

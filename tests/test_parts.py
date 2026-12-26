@@ -45,17 +45,24 @@ def test_translated_names_and_slot_offsets():
     })
     assert part["name"] == "Ibishu Pigeon"
     assert part["slots"][0]["label"] == "Wheels"
-    assert part["slots"][0]["offset"] == [0.6, -1, 0.3]
+    assert part["slots"][0]["options"] == {"nodeOffset": {"x": 0.6, "y": -1, "z": 0.3}}
 
 
-def test_variables_set_positions(env):
-    client, _, mods, _ = env
-    part = '''{"car": {"slotType": "main",
-      "variables": [["name","type","unit","category","default"], ["$track","range","m","x",0.2]],
-      "slots": [["type","default","description"],["w","a","W",{"nodeOffset":{"x":"$=$track+0.5","y":"$track","z":"$nope"}}]],
-      "flexbodies": [["mesh","g"],["body",[],[],{"pos":{"x":"$=__import__('os')","y":0,"z":0}}]]}}'''
-    with zipfile.ZipFile(mods / "car.zip", "w") as zf:
-        zf.writestr("vehicles/x/car.jbeam", part)
-    car = client.get("/api/parts", params={"filename": "car.zip"}).json()["parts"]["car"]
-    assert car["slots"][0]["offset"] == [0.7, 0.2, 0]
-    assert car["place"][0]["pos"] == [0, 0, 0]
+def test_parts_keep_variables_options_and_bounds():
+    part = jbeam._part("p", {
+        "slotType": "main",
+        "variables": [["name", "type", "unit", "category", "default"], ["$track", "range", "m", "x", 0.2]],
+        "nodes": [["id", "posX", "posY", "posZ"], ["a", -1, -2, 0], ["b", 1, 2, 1], {"group": "g"}],
+        "flexbodies": [["mesh", "g"], {"nodeMove": {"x": 1, "y": 0, "z": 0}}, ["body", []]],
+        "props": [["func", "mesh"], ["rpm", "needle"]],
+    })
+    assert part["vars"] == {"$track": 0.2}
+    assert part["bounds"] == [-1, -2, 0, 1, 2, 1]
+    assert part["place"] == [{"mesh": "body", "nodeMove": {"x": 1, "y": 0, "z": 0}}, {"mesh": "needle", "prop": True}]
+
+
+def test_variable_defaults_are_clamped_like_the_game():
+    header = ["name", "type", "unit", "category", "default", "min", "max"]
+    part = jbeam._part("p", {"variables": [
+        header, ["$a", "range", "m", "x", 0.5, -0.01, 0.03], ["$b", "range", "", "x", 1, 1.015, 0.985]]})
+    assert part["vars"] == {"$a": 0.03, "$b": 1}

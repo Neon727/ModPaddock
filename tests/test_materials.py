@@ -38,6 +38,6 @@ def test_materials_textures_and_paints(env):
     assert client.get("/api/texture", params={**q, "entry": "vehicles/x/w.jbeam"}).status_code == 404
 
     place = client.get("/api/parts", params=q).json()["parts"]["w"]["place"]
-    assert place[0] == {"mesh": "wheel", "pos": [1, 2, 3], "rot": [0, 0, 180], "scale": [1, 1, 1]}
-    assert place[1] == {"mesh": "wheel", "pos": [-1, 0, 0], "rot": [0, 0, 0], "scale": [2, 2, 2]}
-    assert place[2] == {"mesh": "body"}
+    assert place[0] == {"mesh": "wheel", "pos": {"x": 1, "y": 2, "z": 3}, "rot": {"x": 0, "y": 0, "z": 180}}
+    assert place[1]["pos"]["y"] == "$bad"
+    assert place[2] == {"mesh": "body", "scale": ""}

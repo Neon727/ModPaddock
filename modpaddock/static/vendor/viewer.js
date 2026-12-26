@@ -22,15 +22,15 @@ function checkbox(text, checked, onChange) {
 }
 
 // jbeam coordinates are the model's own (Z up), so apply them inside the loaded scene.
-function placed(mesh, { pos, rot, scale }) {
+function placed(mesh, { pos, rot, scale, turn }) {
   let root = mesh;
   while (root.parent && !root.userData.modelRoot) root = root.parent;
   root.updateMatrixWorld(true);
   const local = new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(mesh.matrixWorld);
-  const offset = new THREE.Matrix4().compose(
-    new THREE.Vector3(...pos),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(rot[0] * DEG, rot[1] * DEG, rot[2] * DEG, "ZYX")),
-    new THREE.Vector3(...scale));
+  const spin = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(
+    turn[0], turn[1], turn[2], 0, turn[3], turn[4], turn[5], 0, turn[6], turn[7], turn[8], 0, 0, 0, 0, 1));
+  spin.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rot[0] * DEG, rot[1] * DEG, rot[2] * DEG, "ZXY")));
+  const offset = new THREE.Matrix4().compose(new THREE.Vector3(...pos), spin, new THREE.Vector3(...scale));
   const copy = new THREE.Mesh(mesh.geometry, mesh.material);
   copy.matrixAutoUpdate = false;
   copy.matrix.multiplyMatrices(offset, local);
@@ -83,7 +83,17 @@ function materialFactory(filename, info, loadTexture) {
 }
 
 // Slot tree with a part picker per slot, plus any meshes no part refers to.
-function showParts(root, meshes, { parts, chosen }, loadMissing) {
+// Meshes the preview cannot pose end up well away from the car's physics nodes.
+function isStray(mesh, bounds) {
+  if (!bounds) return false;
+  let root = mesh;
+  while (root.parent && !root.userData.modelRoot) root = root.parent;
+  root.updateMatrixWorld(true);
+  const centre = root.worldToLocal(new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3())).toArray();
+  return centre.some((c, i) => c < bounds[i] - 0.6 || c > bounds[i + 3] + 0.6);
+}
+
+function showParts(root, meshes, { parts, chosen, vars }, loadMissing) {
   // Copies of meshes that a part places somewhere else, such as four wheels from one model.
   const copies = [];
   const picks = { ...chosen };
@@ -96,7 +106,7 @@ function showParts(root, meshes, { parts, chosen }, loadMissing) {
   if (!hasTree) meshes.forEach(m => extra.add(m));
 
   function render() {
-    const tree = buildTree(parts, picks);
+    const tree = buildTree(parts, picks, vars);
     named = meshes.map((mesh, i) => ({ mesh, name: meshName(mesh, i) }));
     const loaded = new Set(named.map(m => m.name));
     const missing = [...new Set(tree.place.map(p => p.mesh))].filter(n => !loaded.has(n) && !requested.has(n));
@@ -110,6 +120,16 @@ function showParts(root, meshes, { parts, chosen }, loadMissing) {
       mesh.visible = extra.has(mesh) || places.some(p => !p.pos);
       places.filter(p => p.pos).forEach(p => copies.push(placed(mesh, p)));
     });
+    const strays = [];
+    named.forEach(({ mesh, name }) => {
+      if (mesh.visible && !extra.has(mesh) && isStray(mesh, tree.bounds)) {
+        mesh.visible = false;
+        strays.push({ mesh, name });
+      }
+    });
+    for (let i = copies.length - 1; i >= 0; i--) {
+      if (isStray(copies[i], tree.bounds)) copies.splice(i, 1)[0].removeFromParent();
+    }
     const scroll = root.scrollTop;
     root.replaceChildren(...tree.top.map(slotElement));
     const others = named.filter(m => !referenced.has(m.name) && !m.mesh?.userData?.shared && !/occupant|dummy/i.test(m.name));
@@ -117,6 +137,15 @@ function showParts(root, meshes, { parts, chosen }, loadMissing) {
       const box = group("other", hasTree ? `Other meshes (${others.length})` : "Meshes");
       box.open = !hasTree || box.open;
       others.forEach(({ mesh, name }) => box.append(checkbox(name, extra.has(mesh), on => {
+        on ? extra.add(mesh) : extra.delete(mesh);
+        mesh.visible = on;
+      })));
+      root.append(box);
+    }
+    if (strays.length) {
+      const box = group("strays", `Hidden stray meshes (${strays.length})`);
+      box.open = expanded.has("strays");
+      strays.forEach(({ mesh, name }) => box.append(checkbox(name, false, on => {
         on ? extra.add(mesh) : extra.delete(mesh);
         mesh.visible = on;
       })));
@@ -180,7 +209,6 @@ window.openModelViewer = async function (filename, title) {
 
   try {
     const { models, own, game } = await api("/api/models?" + new URLSearchParams({ filename }));
-    if (!models.length) throw new Error("This mod has no .dae model to preview.");
 
     // Textures are not shown, so stop the loader requesting them.
     const manager = new THREE.LoadingManager();
@@ -195,6 +223,7 @@ window.openModelViewer = async function (filename, title) {
       return texture;
     });
     const car = new THREE.Group();
+    let frame = () => {};
     const meshes = [];
     const failed = [];
 
@@ -226,7 +255,6 @@ window.openModelViewer = async function (filename, title) {
       await loadModel(entry);
       if (!open()) return;
     }
-    if (!meshes.length) throw new Error("Could not read any meshes from this mod.");
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
@@ -253,19 +281,25 @@ window.openModelViewer = async function (filename, title) {
         models.push(entry);
         await loadModel(entry);
       }
+      setTimeout(() => open() && frame(), 100);
       return extra.length > 0 && open();
     });
     car.updateMatrixWorld(true);
-    // Frame only what is visible.
-    const box = new THREE.Box3();
-    car.traverseVisible(o => { if (o.isMesh) box.expandByObject(o); });
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3()).length() || 1;
-    const camera = new THREE.PerspectiveCamera(40, stage.clientWidth / stage.clientHeight, size / 100, size * 10);
-    camera.position.copy(center).add(new THREE.Vector3(0.8, 0.45, 0.9).multiplyScalar(size));
+    const camera = new THREE.PerspectiveCamera(40, stage.clientWidth / stage.clientHeight, 0.05, 2000);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.copy(center);
-    controls.update();
+    frame = () => {
+      car.updateMatrixWorld(true);
+      // Frame only what is visible.
+      const box = new THREE.Box3();
+      car.traverseVisible(o => { if (o.isMesh) box.expandByObject(o); });
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3()).length() || 1;
+      camera.position.copy(center).add(new THREE.Vector3(0.8, 0.45, 0.9).multiplyScalar(size));
+      controls.target.copy(center);
+      controls.update();
+    };
+    frame();
 
     status.textContent = "Drag to rotate, scroll to zoom." +
       (failed.length ? ` Could not read: ${failed.join(", ")}.` : "") +
