@@ -297,6 +297,62 @@ def read_parts(filename: str) -> dict:
     with zipfile.ZipFile(path) as zf:
         return jbeam.read(zf)
 
+TEXTURE_EXTS = (".dds", ".png", ".jpg", ".jpeg", ".tga", ".bmp", ".webp")
+MAX_TEXTURE = 50_000_000
+
+
+def list_textures(filename: str) -> list[str]:
+    path, _subdir, _enabled = _find_file(filename)
+    if not path:
+        raise FileNotFoundError(filename)
+    return sorted(
+        e for e in _zip_contents(path)[1]
+        if e.lower().endswith(TEXTURE_EXTS)
+    )
+
+
+def read_texture(filename: str, entry: str) -> tuple[bytes, str]:
+    path, _subdir, _enabled = _find_file(filename)
+    if not path:
+        raise FileNotFoundError(filename)
+    names = _zip_contents(path)[1]
+    if entry not in names:
+        raise FileNotFoundError(entry)
+    ext = Path(entry).suffix.lower()
+    ctype = {
+        ".dds": "image/vnd-ms.dds",
+        ".tga": "image/x-tga",
+        ".webp": "image/webp",
+        ".bmp": "image/bmp",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+    }.get(ext, "application/octet-stream")
+    with zipfile.ZipFile(path) as zf:
+        if zf.getinfo(entry).file_size > MAX_TEXTURE:
+            raise ValueError("Texture is too large to preview")
+        return zf.read(entry), ctype
+
+
+def read_materials(filename: str) -> dict:
+    path, _subdir, _enabled = _find_file(filename)
+    if not path:
+        raise FileNotFoundError(filename)
+    out: dict = {}
+    with zipfile.ZipFile(path) as zf:
+        for name in zf.namelist():
+            if not name.lower().endswith(".materials.json"):
+                continue
+            try:
+                raw = zf.read(name).decode("utf-8-sig", errors="ignore")
+                for _ in range(2):
+                    raw = modinfo._JSONC.sub(lambda m: m.group(1) or "", raw)
+                data = json.loads(raw, strict=False)
+            except Exception:
+                continue
+            if isinstance(data, dict):
+                out.update({k: v for k, v in data.items() if isinstance(v, dict)})
+    return out
 
 def scan_installed() -> list[dict]:
     state = load_state()
