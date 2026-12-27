@@ -6,6 +6,7 @@
     ["updates", "Updates", "Check whether mods linked to the repository have newer versions."],
     ["conflicts", "Conflicts", "Find mods that ship the same files and might override each other."],
     ["profiles", "Profiles", "Save sets of mods and switch between them."],
+    ["troubleshoot", "Troubleshoot", "When the game breaks, narrow down which mod is causing it."],
     ["trash", "Trash", "Deleted mods land here, so you can restore them."],
     ["settings", "Settings", "Change folders and your API key, or run this walkthrough again."],
   ];

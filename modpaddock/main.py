@@ -25,7 +25,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-from . import desktop_entry, startup, trash
+from . import desktop_entry, startup, trash, troubleshoot
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
@@ -353,6 +353,50 @@ def api_texture(filename: str, entry: str):
     except Exception as e:
         raise _api_error(e)
     return Response(data, media_type="image/png", headers={"Cache-Control": "max-age=300"})
+
+
+class AnswerBody(BaseModel):
+    broken: bool
+    round: int
+
+
+class FinishBody(BaseModel):
+    disable_culprit: bool = False
+
+
+def _troubleshoot(step) -> dict:
+    try:
+        step()
+    except PermissionError:
+        raise HTTPException(409, "A mod file is in use")
+    except Exception as e:
+        raise _api_error(e)
+    return {"session": troubleshoot.status()}
+
+
+@app.get("/api/troubleshoot")
+def api_troubleshoot():
+    return {"session": troubleshoot.status()}
+
+
+@app.post("/api/troubleshoot/start")
+def api_troubleshoot_start(_=Depends(require_token)):
+    return _troubleshoot(troubleshoot.start)
+
+
+@app.post("/api/troubleshoot/apply")
+def api_troubleshoot_apply(_=Depends(require_token)):
+    return _troubleshoot(troubleshoot.apply)
+
+
+@app.post("/api/troubleshoot/answer")
+def api_troubleshoot_answer(body: AnswerBody, _=Depends(require_token)):
+    return _troubleshoot(lambda: troubleshoot.answer(body.broken, body.round))
+
+
+@app.post("/api/troubleshoot/finish")
+def api_troubleshoot_finish(body: FinishBody, _=Depends(require_token)):
+    return _troubleshoot(lambda: troubleshoot.finish(body.disable_culprit))
 
 
 @app.get("/api/trash")

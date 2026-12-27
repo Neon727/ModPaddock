@@ -525,6 +525,7 @@
     <button class="nav-btn" type="button" data-view="updates">Updates</button>
     <button class="nav-btn" type="button" data-view="conflicts">Conflicts</button>
     <button class="nav-btn" type="button" data-view="profiles">Profiles</button>
+    <button class="nav-btn" type="button" data-view="troubleshoot">Troubleshoot</button>
     <button class="nav-btn" type="button" data-view="trash">Trash</button>
     <button class="nav-btn" type="button" data-view="settings">Settings</button>
     <div class="sidebar-footer">
@@ -599,6 +600,10 @@
           </label>
         </div>
         <div id="profilesList"></div>
+      </section>
+
+      <section class="view" id="view-troubleshoot">
+        <div id="troubleBody" style="max-width:720px;margin:0 auto"></div>
       </section>
 
       <section class="view" id="view-trash">
@@ -993,7 +998,7 @@ function switchView(view) {
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + view));
   const titles = {
     installed: "Installed", browse: "Browse Repo", updates: "Updates",
-    conflicts: "Conflicts", profiles: "Profiles", trash: "Trash", settings: "Settings",
+    conflicts: "Conflicts", profiles: "Profiles", trash: "Trash", settings: "Settings", troubleshoot: "Troubleshoot",
   };
   document.getElementById("pageTitle").textContent = titles[view] || view;
   if (view === "installed") loadInstalled();
@@ -1002,6 +1007,7 @@ function switchView(view) {
   if (view === "conflicts") loadConflicts();
   if (view === "profiles") { loadInstalled(); loadProfiles(); }
   if (view === "trash") loadTrash();
+  if (view === "troubleshoot") window.MP_TROUBLE?.load();
   if (view === "settings") loadSettings();
 }
 
@@ -2185,6 +2191,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 </script>
 <script type="module" src="/vendor/viewer.js"></script>
+<script src="static/troubleshoot.js"></script>
 <script src="static/tour.js"></script>
 <script src="static/setup.js"></script>
 </body>
