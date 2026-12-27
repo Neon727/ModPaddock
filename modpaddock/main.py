@@ -25,7 +25,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-from . import desktop_entry, startup, trash, troubleshoot
+from . import dependencies, desktop_entry, startup, trash, troubleshoot
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
@@ -397,6 +397,14 @@ def api_troubleshoot_answer(body: AnswerBody, _=Depends(require_token)):
 @app.post("/api/troubleshoot/finish")
 def api_troubleshoot_finish(body: FinishBody, _=Depends(require_token)):
     return _troubleshoot(lambda: troubleshoot.finish(body.disable_culprit))
+
+
+@app.get("/api/dependencies")
+def api_dependencies():
+    try:
+        return {"warnings": dependencies.check()}
+    except Exception as e:
+        raise _api_error(e)
 
 
 @app.get("/api/trash")

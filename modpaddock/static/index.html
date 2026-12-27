@@ -1060,12 +1060,23 @@ async function loadInstalled() {
     const data = await api("/api/installed");
     state.installed = data.items || [];
     renderInstalled();
+    loadDependencies();
     if (document.getElementById("view-browse").classList.contains("active")) {
       renderBrowse(Boolean(getCachedBrowse(state.browse)));
     }
     loadStatus();
   } catch (e) {
     toast("Failed to load installed mods: " + e.message, "error");
+  }
+}
+
+// Loaded after the list, since reading every mod takes a moment.
+async function loadDependencies() {
+  try {
+    state.needs = (await api("/api/dependencies")).warnings || {};
+    renderInstalled();
+  } catch (e) {
+    console.warn("Dependency check failed:", e.message);
   }
 }
 
@@ -1116,6 +1127,8 @@ function renderInstalled() {
     const outdated = upd && upd.outdated;
     const safety = (m.safety && m.safety.length)
       ? `<span class="pill warn" title="${esc(m.safety.join(", "))}">⚠ ${m.safety.length} script/exe</span>` : "";
+    const needs = (state.needs?.[m.filename] || [])
+      .map(text => `<div class="muted" style="font-size:.78rem">${esc(text)}</div>`).join("");
     return `
       <div class="card">
         ${modImageHtml(m)}
@@ -1127,7 +1140,9 @@ function renderInstalled() {
             ${m.category ? `<span class="pill info">${esc(m.category)}</span>` : ""}
             ${m.version ? `<span class="pill">v${esc(m.version)}</span>` : ""}
             ${safety}
+            ${needs ? `<span class="pill warn">May need another mod</span>` : ""}
           </div>
+          ${needs}
           ${outdated ? `<div class="muted" style="font-size:.78rem">Update available: ${esc(upd.latest_version)}</div>` : ""}
           <div class="card-actions">
             <button class="btn small ${m.enabled ? "ghost" : "primary"}" type="button" data-act="toggle" data-fn="${esc(m.filename)}">
