@@ -2062,14 +2062,15 @@ document.getElementById("shutdownBtn")?.addEventListener("click", async () => {
   if (!confirm("Quit the local ModPaddock server?")) return;
   try {
     await api("/api/shutdown", { method: "POST" });
-    toast("Server shutting down...", "ok");
-    setTimeout(() => {
-      document.body.innerHTML =
-        '<div style="padding:40px;text-align:center;font-family:system-ui;color:#94a3b8">ModPaddock server stopped. You can close this tab.</div>';
-    }, 300);
   } catch (e) {
-    toast("Shutdown failed: " + e.message, "error");
+    // Expected: uvicorn can close the connection before the response finishes.
+    console.warn("shutdown fetch:", e.message);
   }
+  toast("Server shutting down...", "ok");
+  setTimeout(() => {
+    document.body.innerHTML =
+      '<div style="padding:40px;text-align:center;font-family:system-ui;color:#94a3b8">ModPaddock server stopped. You can close this tab.</div>';
+  }, 300);
 });
 
 const exportBtn = document.getElementById("exportBtn");
