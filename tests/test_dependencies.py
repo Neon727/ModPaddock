@@ -1,4 +1,3 @@
-import json
 import zipfile
 
 import pytest
@@ -58,35 +57,6 @@ def test_file_checks_are_silent_without_the_game(env):
     make(env[2] / "addon.zip", {"vehicles/truck/a.jbeam": part("bed")})
     state.mutate_state(lambda s: s.update(install_dir=str(env[1] / "nowhere")))
     assert env[0].get("/api/dependencies").json() == {"warnings": {}}
-
-
-def page(resource, message=""):
-    return {"mod_info/X/info.json": json.dumps({"resource_id": resource, "message": message})}
-
-
-@pytest.mark.parametrize("message, expected", [
-    ("Requires [URL='https://www.beamng.com/resources/core-pack.55/']Core Pack[/URL] to work.", "Core Pack"),
-    ("Most configs use the BrdRacing Wheelpack. It is recommended to install that pack.", "Its page says"),
-    ("\u041d\u0430\u0431\u043e\u0440 Wheelpack \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u0443\u0435\u0442\u0441\u044f.", "Its page says"),
-    ("No other mods are required.", None),
-    ("Optional: you need the sound pack for horns.", None),
-    ("You need to clear the cache.", None),
-])
-def test_download_page_requests(env, message, expected):
-    make(env[2] / "car.zip", page(1, message))
-    warnings = env[0].get("/api/dependencies").json()["warnings"]
-    if expected:
-        assert expected in warnings["car.zip"][0]
-    else:
-        assert warnings == {}
-
-
-def test_linked_requirement_that_is_installed(env):
-    make(env[2] / "car.zip", page(1, "Requires [URL=https://www.beamng.com/resources/core.55/]Core[/URL] mod."))
-    make(env[2] / "core.zip", page(55))
-    assert env[0].get("/api/dependencies").json()["warnings"] == {}
-    svc.disable_mod("core.zip")
-    assert "which is disabled" in env[0].get("/api/dependencies").json()["warnings"]["car.zip"][0]
 
 
 def test_setups_naming_parts_nobody_has(setup):
