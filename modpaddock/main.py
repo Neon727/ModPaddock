@@ -63,7 +63,7 @@ def _static_dir() -> Path:
 # Some Windows registries map .js to text/plain, which blocks module scripts.
 mimetypes.add_type("text/javascript", ".js")
 app.mount("/vendor", StaticFiles(directory=str(_static_dir() / "vendor")), name="vendor")
-
+app.mount("/static", StaticFiles(directory=str(_static_dir())), name="static")
 
 def require_token(request: Request) -> None:
     if request.headers.get("x-mp-token") != TOKEN:
@@ -108,6 +108,8 @@ class SettingsBody(BaseModel):
     auto_start: Optional[bool] = None
     in_apps: Optional[bool] = None
 
+class ResolvePathBody(BaseModel):
+    path: str
 
 class ProfileBody(BaseModel):
     name: str
@@ -118,6 +120,13 @@ class ProfileApplyBody(BaseModel):
     name: str
     auto_toggle: bool = True
 
+class SetupCompleteBody(BaseModel):
+    install_dir: Optional[str] = None
+    game_dir: Optional[str] = None
+    mods_dir: Optional[str] = None
+    disabled_dir: Optional[str] = None
+    api_key: Optional[str] = None
+    skip: bool = False
 
 def start_job(fn) -> str:
     job_id = uuid.uuid4().hex[:12]
@@ -164,6 +173,7 @@ def api_status():
         "api_key_set": bool((state.get("api_key") or "").strip()),
         "installed_count": len(installed),
         "enabled_count": sum(1 for e in installed if e["enabled"]),
+        "onboarded": bool(state.get("onboarded")),
     }
 
 
@@ -612,6 +622,65 @@ def api_import(body: ImportBody, _=Depends(require_token)):
     except Exception as e:
         raise _api_error(e)
     return res
+
+# ---------- First-run setup wizard ----------
+
+@app.get("/api/setup/status")
+def api_setup_status():
+    state = load_state()
+    onboarded = bool(state.get("onboarded"))
+    game_dir = state.get("game_dir") or ""
+    mods_dir = state.get("mods_dir") or ""
+
+    needs_repair = False
+    if onboarded and (not game_dir or not Path(game_dir).exists()):
+        needs_repair = True
+    elif onboarded and mods_dir and not Path(mods_dir).exists():
+        # mods_dir might legitimately not exist yet (created on first install) — only flag if parent is gone too
+        parent = Path(mods_dir).parent
+        needs_repair = not parent.exists()
+
+    return {
+        "onboarded": onboarded,
+        "needs_repair": needs_repair,
+        "game_dir": game_dir,
+        "install_dir": state.get("install_dir") or "",
+        "mods_dir": mods_dir,
+        "disabled_dir": state.get("disabled_dir") or "",
+        "api_key_set": bool((state.get("api_key") or "").strip()),
+    }
+
+
+@app.post("/api/setup/detect")
+def api_setup_detect(_=Depends(require_token)):
+    job_id = start_job(lambda job: svc.find_beamng_candidates(job))
+    return {"job_id": job_id}
+
+
+@app.post("/api/setup/complete")
+def api_setup_complete(body: SetupCompleteBody, _=Depends(require_token)):
+    def upd(s):
+        s["onboarded"] = True
+        if body.skip:
+            return
+        if body.install_dir is not None:
+            s["install_dir"] = body.install_dir.strip().strip('"') or None
+        if body.game_dir is not None:
+            s["game_dir"] = body.game_dir.strip().strip('"') or None
+        if body.mods_dir is not None:
+            s["mods_dir"] = body.mods_dir.strip().strip('"') or None
+        if body.disabled_dir is not None:
+            s["disabled_dir"] = body.disabled_dir.strip().strip('"') or None
+        if body.api_key is not None:
+            s["api_key"] = body.api_key.strip()
+
+    mutate_state(upd)
+    reset_client()
+    return {"ok": True}
+
+@app.post("/api/setup/resolve")
+def api_setup_resolve(body: ResolvePathBody, _=Depends(require_token)):
+    return svc.resolve_beamng_path(body.path)
 
 def _is_already_running(port: int) -> bool:
     try:

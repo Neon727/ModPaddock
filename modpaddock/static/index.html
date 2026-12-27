@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <link rel="icon" type="image/png" href="/assets/modpaddock.png">
+<link rel="stylesheet" href="/static/setup.css">
 <script type="importmap">
 {
   "imports": {
@@ -665,6 +666,7 @@
 
         <div class="toolbar">
           <button class="btn" type="button" id="detectBtn">Auto-detect game folder</button>
+          <button class="btn" type="button" id="setupWizardBtn">Run setup wizard</button>
           <button class="btn primary" type="button" id="settingsSaveBtn">Save settings</button>
           <button class="btn" type="button" id="exportBtn">Export backup JSON</button>
           <button class="btn" type="button" id="importBtn">Import backup JSON</button>
@@ -2142,7 +2144,11 @@ function applyImportedWebglSettings(settings) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.getElementById("setupWizardBtn")?.addEventListener("click", () => {
+  window.MP_SETUP?.show({ force: true });
+});
+
+document.addEventListener("DOMContentLoaded", async () => {
   let savedTheme = "dark";
   let savedMode = "standard";
   let savedPrimary = DEFAULT_GL_PRIMARY;
@@ -2157,12 +2163,19 @@ document.addEventListener("DOMContentLoaded", () => {
   state.glSecondary = savedSecondary;
   applyTheme(savedTheme);
   applyRenderMode(savedMode);
-  loadProfiles();
+  state.profiles = loadLocalProfiles();
+
+  // First-run wizard (blocks until completed or skipped)
+  if (window.MP_SETUP) {
+    try { await window.MP_SETUP.runIfNeeded(); } catch (e) { console.error(e); }
+  }
+
   loadStatus();
   loadCategories();
   switchView("installed");
 });
 </script>
 <script type="module" src="/vendor/viewer.js"></script>
+<script src="static/setup.js"></script>
 </body>
 </html>

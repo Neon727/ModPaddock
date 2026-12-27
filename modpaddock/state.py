@@ -30,6 +30,7 @@ DEFAULT_STATE = {
     "install_dir": None,
     "mods_dir": None,
     "disabled_dir": None,
+    "onboarded": False,
     "api_key": "",
     "profiles": {},
     "installed": {},
@@ -55,6 +56,8 @@ def _read_state() -> dict:
     state = json.loads(json.dumps(DEFAULT_STATE))
     if isinstance(data, dict):
         state.update(data)
+        if "onboarded" not in data and data.get("game_dir"):
+            state["onboarded"] = True
     state.setdefault("installed", {})
     state.setdefault("profiles", {})
     return state

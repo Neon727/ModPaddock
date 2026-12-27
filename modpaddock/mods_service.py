@@ -178,10 +178,7 @@ def detect_and_configure() -> dict:
         if not base.exists():
             continue
         try:
-            version_dirs = [
-                p for p in base.iterdir()
-                if p.is_dir() and (p / "mods").is_dir()
-            ]
+            version_dirs = [p for p in base.iterdir() if p.is_dir() and (p / "mods").is_dir()]
         except OSError:
             version_dirs = []
         if version_dirs:
@@ -197,26 +194,346 @@ def detect_and_configure() -> dict:
     if not detected_game or not detected_mods_root:
         return {"detected": False}
 
+    # Find install_dir (Steam / standalone with content/)
+    detected_install: Path | None = None
+    steam_candidates: list[Path] = []
+    if sys.platform == "win32":
+        for prog in (os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
+                     os.environ.get("PROGRAMFILES", r"C:\Program Files")):
+            steam_candidates.append(Path(prog) / "Steam" / "steamapps" / "common" / "BeamNG.drive")
+    # Also check the game_dir itself / parent for content/
+    steam_candidates.insert(0, detected_game)
+    if detected_game.parent.is_dir():
+        steam_candidates.insert(1, detected_game.parent)
+
+    for cand in steam_candidates:
+        try:
+            if (cand / "content" / "vehicles").is_dir():
+                detected_install = cand
+                break
+        except OSError:
+            continue
+
     disabled = detected_game / "mods_disabled"
 
     def upd(s):
         s["game_dir"] = str(detected_game)
         s["mods_dir"] = str(detected_mods_root)
         s["disabled_dir"] = str(disabled)
+        if detected_install:
+            s["install_dir"] = str(detected_install)
 
     mutate_state(upd)
     return {
         "detected": True,
         "game_dir": str(detected_game),
+        "install_dir": str(detected_install) if detected_install else None,
         "mods_dir": str(detected_mods_root),
         "disabled_dir": str(disabled),
     }
 
 
+SCAN_SKIP_DIRS = {
+    "windows", "program files", "program files (x86)", "programdata",
+    "$recycle.bin", "system volume information", "recovery", "msocache",
+    "perflogs", "config.msi", "windowsapps", "common files",
+    "node_modules", ".git", ".venv", "venv", "__pycache__", ".cache",
+    "onedrivetemp", "windows.old",
+}
+
+SCAN_DEADLINE_SECONDS = 25.0
+SCAN_MAX_DEPTH = 6
+
+
+def _scan_drives_for_beamng(job: dict) -> list[Path]:
+    """Bounded filesystem walk for folders named BeamNG.drive (case-insensitive)."""
+    import time
+    deadline = time.monotonic() + SCAN_DEADLINE_SECONDS
+    matches: list[Path] = []
+    scanned = 0
+
+    def walk(root: Path, depth: int) -> None:
+        nonlocal scanned
+        if time.monotonic() > deadline or depth > SCAN_MAX_DEPTH:
+            return
+        try:
+            it = os.scandir(root)
+        except OSError:
+            return
+        try:
+            for entry in it:
+                if time.monotonic() > deadline:
+                    return
+                scanned += 1
+                if scanned % 2500 == 0:
+                    job["progress"] = min(92, 10 + scanned / 600)
+                    job["message"] = f"Scanning drives... ({scanned:,} folders)"
+                try:
+                    if not entry.is_dir(follow_symlinks=False):
+                        continue
+                except OSError:
+                    continue
+                low = entry.name.lower()
+                if low == "beamng.drive":
+                    matches.append(Path(entry.path))
+                    continue
+                if low in SCAN_SKIP_DIRS:
+                    continue
+                walk(Path(entry.path), depth + 1)
+        finally:
+            try:
+                it.close()
+            except Exception:
+                pass
+
+    if sys.platform == "win32":
+        roots: list[Path] = []
+        for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+            r = Path(f"{letter}:\\")
+            try:
+                if r.exists():
+                    roots.append(r)
+            except OSError:
+                pass
+    else:
+        roots = [Path.home()]
+
+    for root in roots:
+        if time.monotonic() > deadline:
+            break
+        job["message"] = f"Scanning {root}..."
+        walk(root, 0)
+
+    return matches
+
+
+def _inspect_beamng_folder(base: Path) -> dict:
+    """Classify a BeamNG.drive folder: which subpaths exist (game_dir / install_dir)."""
+    install_dir: Path | None = None
+    game_dir: Path | None = None
+    has_mods = False
+    has_content = False
+
+    def check(folder: Path) -> None:
+        nonlocal install_dir, game_dir, has_mods, has_content
+        try:
+            if not game_dir and (folder / "mods").is_dir():
+                game_dir = folder
+                has_mods = True
+            if not install_dir and (folder / "content").is_dir():
+                install_dir = folder
+                has_content = (folder / "content" / "vehicles").is_dir() or True
+        except OSError:
+            pass
+
+    check(base)
+
+    if not has_mods or not has_content:
+        try:
+            subs = sorted([p for p in base.iterdir() if p.is_dir()], reverse=True)
+        except OSError:
+            subs = []
+        for sub in subs:
+            check(sub)
+            if has_mods and has_content:
+                break
+
+    mods_dir = (game_dir / "mods") if game_dir else None
+    disabled_dir = (game_dir / "mods_disabled") if game_dir else None
+
+    return {
+        "path": str(base),
+        "game_dir": str(game_dir) if game_dir else None,
+        "install_dir": str(install_dir) if install_dir else None,
+        "mods_dir": str(mods_dir) if mods_dir else None,
+        "disabled_dir": str(disabled_dir) if disabled_dir else None,
+        "has_mods": has_mods,
+        "has_content": has_content,
+    }
+    
+def _pair_candidates(candidates: list[dict]) -> list[dict]:
+    """Merge game_dir-only (AppData user data) and install_dir-only (Steam) into combined rows."""
+    with_mods = [c for c in candidates if c.get("game_dir") and not c.get("install_dir")]
+    with_content = [c for c in candidates if c.get("install_dir") and not c.get("game_dir")]
+    both = [c for c in candidates if c.get("game_dir") and c.get("install_dir")]
+
+    merged = list(both)
+    used = set()
+
+    # Pair each game_dir with the best unpaired content candidate (prefer steam source).
+    with_content.sort(key=lambda c: 0 if c.get("source") == "steam" else 1)
+
+    for m in with_mods:
+        content = next((c for c in with_content if id(c) not in used), None)
+        if content:
+            used.add(id(content))
+            merged.append({
+                "path": m["path"],
+                "game_dir": m["game_dir"],
+                "install_dir": content["install_dir"],
+                "mods_dir": m["mods_dir"],
+                "disabled_dir": m["disabled_dir"],
+                "has_mods": m["has_mods"],
+                "has_content": content["has_content"],
+                "source": f"{m.get('source', '?')}+{content.get('source', '?')}",
+            })
+        else:
+            merged.append(m)
+
+    # Any leftover content-only candidates (e.g. game_dir not found)
+    for c in with_content:
+        if id(c) not in used:
+            merged.append(c)
+
+    return merged
+
+def find_beamng_candidates(job: dict) -> list[dict]:
+    """Find BeamNG.drive folders via fast path + bounded drive scan."""
+    job.update({"status": "running", "progress": 0.0, "message": "Looking in common locations..."})
+
+    seen: dict[str, dict] = {}
+
+    def add(base: Path, source: str) -> None:
+        try:
+            if not base.exists() or not base.is_dir():
+                return
+            key = str(base.resolve())
+        except OSError:
+            return
+        if key in seen:
+            return
+        info = _inspect_beamng_folder(base)
+        if not info["has_mods"] and not info["has_content"]:
+            return
+        info["source"] = source
+        seen[key] = info
+
+    # Fast path 1: known user-data locations
+    for base in _candidate_bases():
+        add(base, "userdata")
+
+    # Fast path 2: Steam library folders (for install_dir)
+    try:
+        home = Path.home()
+        steam_roots: list[Path] = []
+        if sys.platform == "win32":
+            steam_roots.append(Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Steam")
+            steam_roots.append(Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Steam")
+        elif sys.platform == "darwin":
+            steam_roots.append(home / "Library" / "Application Support" / "Steam")
+        else:
+            steam_roots.extend([home / ".steam" / "steam", home / ".local" / "share" / "Steam"])
+
+        for steam in steam_roots:
+            vdf = steam / "steamapps" / "libraryfolders.vdf"
+            if vdf.exists():
+                try:
+                    text = vdf.read_text(encoding="utf-8", errors="ignore")
+                    for m in re.finditer(r'"path"\s+"([^"]+)"', text):
+                        lib = Path(m.group(1).replace("\\\\", "\\"))
+                        add(lib / "steamapps" / "common" / "BeamNG.drive", "steam")
+                except OSError:
+                    pass
+            add(steam / "steamapps" / "common" / "BeamNG.drive", "steam")
+    except Exception:
+        pass
+
+    job["progress"] = 15.0
+    job["message"] = f"Found {len(seen)} common candidate(s); scanning drives..."
+
+    # Bounded drive scan as fallback (only if fast path didn't find mods)
+    have_mods_candidate = any(c["has_mods"] for c in seen.values())
+    if not have_mods_candidate:
+        for match in _scan_drives_for_beamng(job):
+            add(match, "scan")
+
+    result = _pair_candidates(list(seen.values()))
+    result.sort(key=lambda c: (
+        -(int(bool(c["has_mods"])) * 10 + int(bool(c["has_content"]))),
+        c["path"].lower(),
+    ))
+    job["progress"] = 100.0
+    job["message"] = f"Found {len(result)} BeamNG location(s)"
+    return result
+
+
+def resolve_beamng_path(raw_path: str) -> dict:
+    """Resolve a single user-supplied path (base, versioned subdir, or mods folder)."""
+    cleaned = (raw_path or "").strip().strip('"').strip("'").strip()
+    if not cleaned:
+        return {"valid": False, "error": "Empty path"}
+    try:
+        p = Path(cleaned).expanduser()
+    except (OSError, ValueError) as e:
+        return {"valid": False, "error": f"Invalid path: {e}"}
+    if not p.exists() or not p.is_dir():
+        return {"valid": False, "error": f"Folder does not exist: {p}"}
+
+    # If user picked the mods/ folder itself, walk up one
+    if p.name.lower() == "mods" and p.parent.is_dir():
+        p = p.parent
+
+    info = _inspect_beamng_folder(p)
+    if not info["has_mods"] and not info["has_content"]:
+        return {
+            "valid": False,
+            "error": "No mods/ or content/ folder found here. Pick the BeamNG.drive folder itself or its current/ subfolder.",
+        }
+
+    # Auto-fill missing half from well-known locations
+    if info["has_content"] and not info["has_mods"]:
+        for base in _candidate_bases():
+            try:
+                if not base.is_dir():
+                    continue
+                for sub in [base] + [s for s in sorted(base.iterdir(), reverse=True) if s.is_dir()]:
+                    if (sub / "mods").is_dir():
+                        info["game_dir"] = str(sub)
+                        info["mods_dir"] = str(sub / "mods")
+                        info["disabled_dir"] = str(sub / "mods_disabled")
+                        info["has_mods"] = True
+                        break
+                if info["has_mods"]:
+                    break
+            except OSError:
+                continue
+
+    if info["has_mods"] and not info["has_content"] and sys.platform == "win32":
+        # Try to pair with a Steam install
+        for prog in (os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
+                     os.environ.get("PROGRAMFILES", r"C:\Program Files")):
+            steam_path = Path(prog) / "Steam" / "steamapps" / "common" / "BeamNG.drive"
+            if (steam_path / "content").is_dir():
+                info["install_dir"] = str(steam_path)
+                info["has_content"] = True
+                break
+
+    # Still no game_dir? Fall back to install_dir so mods/ gets created there (rare).
+    if not info["game_dir"] and info["install_dir"]:
+        info["game_dir"] = info["install_dir"]
+        info["mods_dir"] = str(Path(info["install_dir"]) / "mods")
+        info["disabled_dir"] = str(Path(info["install_dir"]) / "mods_disabled")
+
+    info["valid"] = True
+    if not info["has_mods"]:
+        info["warning"] = (
+            "No mods/ folder found — your real user data is usually under "
+            "%LOCALAPPDATA%\\BeamNG.drive\\current. You can change this in Settings later."
+        )
+    if not info["has_content"]:
+        info["warning"] = (
+            "No game content/ folder found — you picked the user-data folder. "
+            "3D preview of base game parts (wheels, common, stock vehicles) won't work until "
+            "Settings → Auto-detect finds your Steam install."
+        )
+    return info
+
 def bootstrap() -> None:
     state = load_state()
+    if not state.get("onboarded"):
+        return  # first-run wizard handles detection; don't auto-mutate state
     if not state.get("game_dir") or not state.get("mods_dir"):
-        detect_and_configure()
+        detect_and_configure()  # repair missing paths for existing users
 
 
 def _mods_root_and_disabled(state: dict) -> tuple[Path | None, Path]:
