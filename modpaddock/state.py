@@ -28,6 +28,7 @@ TRASH_DIR = app_data_dir() / "trash"
 DEFAULT_STATE = {
     "game_dir": None,
     "install_dir": None,
+    "replace_repo": False,
     "mods_dir": None,
     "disabled_dir": None,
     "onboarded": False,

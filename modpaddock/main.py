@@ -26,7 +26,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-from . import dependencies, desktop_entry, startup, trash, troubleshoot
+from . import dependencies, desktop_entry, ingame, startup, trash, troubleshoot
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
@@ -111,6 +111,7 @@ class ImportBody(BaseModel):
 class SettingsBody(BaseModel):
     game_dir: Optional[str] = None
     install_dir: Optional[str] = None
+    replace_repo: Optional[bool] = None
     mods_dir: Optional[str] = None
     disabled_dir: Optional[str] = None
     api_key: Optional[str] = None
@@ -610,6 +611,7 @@ def api_settings_get():
     return {
         "game_dir": state.get("game_dir") or "",
         "install_dir": state.get("install_dir") or "",
+        "replace_repo": bool(state.get("replace_repo")),
         "mods_dir": state.get("mods_dir") or "",
         "disabled_dir": state.get("disabled_dir") or "",
         "api_key": state.get("api_key") or "",
@@ -620,7 +622,7 @@ def api_settings_get():
 
 
 @app.post("/api/settings")
-def api_settings_set(body: SettingsBody, _=Depends(require_token)):
+def api_settings_set(body: SettingsBody, request: Request, _=Depends(require_token)):
     def upd(s):
         if body.install_dir is not None:
             s["install_dir"] = body.install_dir.strip().strip('"') or None
@@ -638,6 +640,18 @@ def api_settings_set(body: SettingsBody, _=Depends(require_token)):
 
     mutate_state(upd)
     reset_client()
+
+    if body.replace_repo is not None:
+        try:
+            if body.replace_repo:
+                ingame.build(request.url.port or 8765)
+            else:
+                ingame.remove()
+        except PermissionError:
+            raise HTTPException(409, "Close BeamNG first: the in-game mod file is in use")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        mutate_state(lambda s: s.update(replace_repo=body.replace_repo))
 
     result: dict = {"ok": True}
     if body.auto_start is not None:
@@ -776,6 +790,11 @@ def launch(port: int = 8765, open_browser: bool = True) -> None:
         threading.Timer(
             0.9, lambda: webbrowser.open(f"http://127.0.0.1:{port}/")
         ).start()
+
+    try:
+        ingame.refresh(port)
+    except (OSError, ValueError) as e:
+        print(f"In-game Repository replacement not updated: {e}")
 
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     _uvicorn_server = uvicorn.Server(config)

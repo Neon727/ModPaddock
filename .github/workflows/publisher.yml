@@ -87,7 +87,7 @@ jobs:
 
       - name: Build Windows executable
         # Windows --add-data uses ';' as separator: "SRC;DEST"
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name ModPaddock --icon="modpaddock/assets/modpaddock.ico" --add-data "modpaddock/assets;assets" --add-data "modpaddock/static;static" --collect-all "uvicorn" --collect-all "fastapi" launcher.py
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ModPaddock --icon="modpaddock/assets/modpaddock.ico" --add-data "modpaddock/assets;assets" --add-data "modpaddock/static;static" --add-data "modpaddock/ingame;modpaddock/ingame" --collect-all "uvicorn" --collect-all "fastapi" launcher.py
 
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
