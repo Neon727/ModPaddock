@@ -3,6 +3,8 @@
 A warning is raised only when something is clearly missing:
 - parts for a vehicle that neither the game nor an enabled mod provides
 - textures that exist only in a disabled mod
+- saved setups (.pc) that name parts nothing provides
+
 It also quotes the mod's own download page when that asks for another mod.
 """
 import json
@@ -21,9 +23,31 @@ def _stem(path: str) -> str:
     return posixpath.splitext(path.replace("\\", "/").lstrip("/").lower())[0]
 
 
+_PART = re.compile(rb'"([^"\r\n]+)"\s*:\s*\{')
+
+
+def _defined(data: bytes) -> set:
+    """Names that could be part definitions, without parsing the whole file."""
+    return {k.decode("utf-8", "ignore") for k in _PART.findall(data)}
+
+
+def _chosen(node):
+    """Part names in a saved setup, covering both the flat and the tree layout."""
+    if isinstance(node, dict):
+        flat = node.get("parts")
+        if isinstance(flat, dict):
+            yield from (v for v in flat.values() if isinstance(v, str))
+        if isinstance(node.get("chosenPartName"), str):
+            yield node["chosenPartName"]
+        for value in node.values():
+            if isinstance(value, dict):
+                yield from _chosen(value)
+
+
 @lru_cache(maxsize=512)
 def _summary(path: str, mtime: float) -> dict:
     parts, mains, textures, files = set(), set(), set(), set()
+    defines, setups = set(), []
     try:
         with zipfile.ZipFile(path) as zf:
             for name in zf.namelist():
@@ -33,7 +57,10 @@ def _summary(path: str, mtime: float) -> dict:
                 if len(folders) < 3 or folders[0] != "vehicles":
                     continue
                 vehicle = folders[1]
-                if low.endswith(".jbeam"):
+                if low.endswith(".pc"):
+                    setups.append(set(_chosen(jbeam.load(zf, name))) - {"", "none"})
+                elif low.endswith(".jbeam"):
+                    defines |= _defined(zf.read(name))
                     data = jbeam.load(zf, name)
                     for part in data.values() if isinstance(data, dict) else []:
                         if isinstance(part, dict) and "slotType" in part:
@@ -51,20 +78,24 @@ def _summary(path: str, mtime: float) -> dict:
                                     textures.add(_stem(value))
     except (OSError, zipfile.BadZipFile):
         pass
-    return {"parts": parts, "mains": mains, "textures": textures, "files": files}
+    return {"parts": parts, "mains": mains, "textures": textures, "files": files,
+            "defines": defines, "setups": setups}
 
 
 @lru_cache(maxsize=2)
-def _game(install: str, mtime: float) -> tuple[frozenset, frozenset]:
-    vehicles, files = set(), set()
+def _game(install: str, mtime: float) -> tuple[frozenset, frozenset, frozenset]:
+    vehicles, files, parts = set(), set(), set()
     for path in Path(install, "content", "vehicles").glob("*.zip"):
         vehicles.add(path.stem.lower())
         try:
             with zipfile.ZipFile(path) as zf:
                 files.update(_stem(n) for n in zf.namelist())
+                for name in zf.namelist():
+                    if name.lower().endswith(".jbeam"):
+                        parts |= _defined(zf.read(name))
         except (OSError, zipfile.BadZipFile):
             pass
-    return frozenset(vehicles), frozenset(files)
+    return frozenset(vehicles), frozenset(files), frozenset(parts)
 
 
 _ASKS = re.compile(
@@ -115,11 +146,26 @@ def _page_requests(text: str, others: list) -> list[str]:
     return list(dict.fromkeys(out))[:2]
 
 
+def _missing_parts(info: dict, game_parts: frozenset, enabled: list, disabled: list) -> list[str]:
+    missing = set().union(*info["setups"]) - game_parts
+    for _mod, theirs in enabled:
+        missing -= theirs["defines"]
+    if not missing:
+        return []
+    broken = sum(bool(setup & missing) for setup in info["setups"])
+    count = f"{broken} of {len(info['setups'])} saved setups use parts"
+    for mod, theirs in disabled:
+        if missing & theirs["defines"]:
+            return [f"{count} from {mod['title']}, which is disabled"]
+    examples = ", ".join(sorted(missing)[:2])
+    return [f"{count} you don't have ({len(missing)} part{'s' if len(missing) > 1 else ''}, e.g. {examples})"]
+
+
 def check() -> dict[str, list[str]]:
     """Warnings for enabled mods, by filename. File checks need the game install."""
     install = gameassets.find_install(load_state().get("install_dir"))
-    vehicles, game_files = (
-        _game(str(install), (install / "content" / "vehicles").stat().st_mtime) if install else (frozenset(), frozenset()))
+    vehicles, game_files, game_parts = (
+        _game(str(install), (install / "content" / "vehicles").stat().st_mtime) if install else (frozenset(), frozenset(), frozenset()))
 
     mods, pages = [], []
     for mod in svc.scan_installed():
@@ -151,6 +197,8 @@ def check() -> dict[str, list[str]]:
         for other, theirs in disabled:
             if missing & theirs["files"]:
                 warnings.append(f"Uses textures from {other['title']}, which is disabled")
+        if install and info["setups"]:
+            warnings += _missing_parts(info, game_parts, enabled, disabled)
         text = next(page["text"] for m, page in pages if m is mod)
         warnings += _page_requests(text, [p for p in pages if p[0] is not mod])
         if warnings:
