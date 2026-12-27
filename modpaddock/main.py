@@ -65,6 +65,15 @@ mimetypes.add_type("text/javascript", ".js")
 app.mount("/vendor", StaticFiles(directory=str(_static_dir() / "vendor")), name="vendor")
 app.mount("/static", StaticFiles(directory=str(_static_dir())), name="static")
 
+@app.middleware("http")
+async def revalidate_app_files(request: Request, call_next):
+    """Make the browser check for newer scripts and styles after an update."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith(("/static/", "/vendor/")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 def require_token(request: Request) -> None:
     if request.headers.get("x-mp-token") != TOKEN:
         raise HTTPException(status_code=403, detail="Invalid or missing session token")

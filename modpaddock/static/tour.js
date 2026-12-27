@@ -9,6 +9,20 @@
     ["trash", "Trash", "Deleted mods land here, so you can restore them."],
     ["settings", "Settings", "Change folders and your API key, or run this walkthrough again."],
   ];
+  // Kept here so a cached stylesheet can never leave the walkthrough unstyled.
+  const style = document.createElement("style");
+  style.textContent = `
+.tour-shade { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 400; }
+.tour-target { position: relative; z-index: 401; outline: 3px solid var(--accent); outline-offset: 2px; }
+.tour-card {
+  position: fixed; right: 20px; bottom: 20px; z-index: 402;
+  width: min(380px, calc(100vw - 40px));
+  background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  padding: 18px 20px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+}
+.tour-card h3 { margin: 4px 0 6px; color: var(--accent); }
+  `;
+  document.head.appendChild(style);
   let card = null;
   let shade = null;
   let target = null;

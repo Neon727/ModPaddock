@@ -23,3 +23,9 @@ def test_viewer_files_served_as_javascript(env):
     for name in ("viewer.js", "three.module.js", "ColladaLoader.js", "parts.js"):
         r = client.get(f"/vendor/{name}")
         assert r.status_code == 200 and "javascript" in r.headers["content-type"]
+
+
+def test_app_files_are_revalidated(env):
+    client = env[0]
+    for path in ("/", "/static/setup.css", "/static/tour.js", "/vendor/viewer.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache"

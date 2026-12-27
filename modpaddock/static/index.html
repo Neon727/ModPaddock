@@ -500,6 +500,14 @@
     .sidebar-footer { display: none; }
     .content { overflow: visible; padding: 14px; padding-bottom: 76px; }
   }
+  /* Settings sits in a centred panel. */
+  #view-settings { width: 100%; max-width: 760px; margin: 0 auto; }
+  #view-settings .form-grid {
+    display: block; max-width: none;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 24px 28px;
+  }
+  #view-settings .field input:not([type="checkbox"]):not([type="color"]), #view-settings .field select { width: 100%; }
+  #view-settings .toolbar { flex-wrap: wrap; margin-top: 18px; }
 </style>
 </head>
 <body>
