@@ -167,6 +167,7 @@ def _part(part_id: str, raw: dict) -> dict:
         "meshes": [p["mesh"] for p in place],
         "place": place,
         "vars": _variables(raw),
+        "components": raw["components"] if isinstance(raw.get("components"), dict) else {},
         "bounds": _bounds(raw.get("nodes")),
     }
 

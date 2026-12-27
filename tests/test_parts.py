@@ -66,3 +66,8 @@ def test_variable_defaults_are_clamped_like_the_game():
     part = jbeam._part("p", {"variables": [
         header, ["$a", "range", "m", "x", 0.5, -0.01, 0.03], ["$b", "range", "", "x", 1, 1.015, 0.985]]})
     assert part["vars"] == {"$a": 0.03, "$b": 1}
+
+
+def test_parts_keep_components():
+    part = jbeam._part("p", {"components": {"six_wheel_offset": {"x": 0, "y": 0.9872, "z": 0}}})
+    assert part["components"]["six_wheel_offset"]["y"] == 0.9872

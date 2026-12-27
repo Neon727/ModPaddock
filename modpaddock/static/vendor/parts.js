@@ -3,11 +3,26 @@
 const PEOPLE = /occupant|dummy|passenger_model|driver_model/i;
 const isPerson = slot => PEOPLE.test(`${slot.type} ${slot.label}`);
 
+// Follow "$=$components.a.b" to the value that fitted parts published under that name.
+function resolve(value, vars) {
+  const match = typeof value === "string" && /^(?:\$=)?\s*\$components\.([\w.]+)\s*$/.exec(value);
+  return match ? match[1].split(".").reduce((node, key) => node?.[key], vars.$components) : value;
+}
+
+function merge(target, source) {
+  for (const [key, value] of Object.entries(source || {})) {
+    const nested = value && typeof value === "object" && !Array.isArray(value);
+    target[key] = nested ? merge({ ...target[key] }, value) : value;
+  }
+  return target;
+}
+
 // Plain arithmetic on jbeam variables, e.g. "$=$trackoffset_F+0.32".
 export function evaluate(value, vars, fallback, depth = 0) {
+  value = resolve(value, vars);
   if (typeof value === "number") return value;
   if (typeof value !== "string" || !value.startsWith("$") || depth > 5) return fallback;
-  const tokens = value.replace(/^\$=/, "").match(/\$\w+|\d*\.?\d+(?:e-?\d+)?|\S/g) || [];
+  const tokens = value.replace(/^\$=/, "").match(/\$[\w.]+|\d*\.?\d+(?:e-?\d+)?|\S/g) || [];
   let i = 0;
   const atom = () => {
     const t = tokens[i++];
@@ -17,7 +32,10 @@ export function evaluate(value, vars, fallback, depth = 0) {
       const v = sum();
       return tokens[i++] === ")" ? v : NaN;
     }
-    if (t?.startsWith("$")) return evaluate(vars[t], vars, NaN, depth + 1);
+    if (t?.startsWith("$")) {
+      const raw = t.startsWith("$components.") ? resolve(t, vars) : vars[t];
+      return evaluate(raw, vars, NaN, depth + 1);
+    }
     return t === undefined ? NaN : Number(t);
   };
   const product = () => {
@@ -51,7 +69,8 @@ function rotation([x, y, z]) {
 // The game's nodeRotate, nodeOffset and nodeMove rules (jbeam/utils.lua).
 function nodeTransform(options, vars, posX) {
   const ops = {};
-  for (const [key, value] of Object.entries(options)) {
+  for (const [key, raw] of Object.entries(options)) {
+    const value = resolve(raw, vars);
     const match = /^node(Offset|Move|Rotate)(\d*)$/.exec(key);
     if (!match || !value || typeof value !== "object") continue;
     const read = names => names.map(n => evaluate(value[n], vars, 0));
@@ -81,6 +100,7 @@ function nodeTransform(options, vars, posX) {
 export function placement(row, inherited, vars) {
   if (row.prop) return { mesh: row.mesh, prop: true };
   const options = { ...inherited, ...row };
+  for (const key of ["pos", "rot", "scale"]) options[key] = resolve(options[key], vars);
   const xyz = (value, fallback) => ["x", "y", "z"].map(k => evaluate(value?.[k], vars, fallback));
   const own = ["pos", "rot", "scale"].some(k => options[k] && typeof options[k] === "object");
   const pos = xyz(options.pos, 0);
@@ -145,6 +165,7 @@ export function buildTree(parts, picks, configVars = {}) {
 
   // Variables count only for fitted parts.
   const vars = Object.assign({}, ...used.map(u => parts[u.id].vars), ...used.map(u => u.options.variables), configVars);
+  vars.$components = used.reduce((all, u) => merge(all, parts[u.id].components), {});
   const meshes = new Set(used.flatMap(u => parts[u.id].meshes).filter(name => !PEOPLE.test(name)));
   const place = [];
   let bounds = null;
