@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Optional
 import re
 import socket
+import time 
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -649,11 +650,20 @@ def api_settings_set(body: SettingsBody, _=Depends(require_token)):
 @app.post("/api/shutdown")
 def api_shutdown(_=Depends(require_token)):
     global _uvicorn_server
-    if _uvicorn_server is not None:
-        _uvicorn_server.should_exit = True
-        return {"ok": True}
-    return {"ok": False, "detail": "Server handle unavailable"}
+    if _uvicorn_server is None:
+        return {"ok": False, "detail": "Server handle unavailable"}
 
+    def _shutdown():
+        # Let the JSON response flush to the browser before the server starts closing sockets.
+        time.sleep(0.3)
+        _uvicorn_server.should_exit = True
+        time.sleep(0.6)
+        _uvicorn_server.force_exit = True
+        time.sleep(2.5)
+        os._exit(0)
+
+    threading.Thread(target=_shutdown, daemon=True).start()
+    return {"ok": True}
 @app.post("/api/detect")
 def api_detect(_=Depends(require_token)):
     return svc.detect_and_configure()
