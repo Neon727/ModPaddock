@@ -253,11 +253,17 @@
     body.innerHTML = `
       <h2>You're all set!</h2>
       <p>ModPaddock is ready. You can change these paths or add an API key later in <b>Settings</b>.</p>
+      <p>Want a quick walkthrough of what each tab does?</p>
       <div class="welcome-actions">
-        <button class="btn primary" id="setupDoneBtn">Open ModPaddock</button>
+        <button class="btn ghost" id="setupDoneBtn">Skip walkthrough</button>
+        <button class="btn primary" id="setupTourBtn">Continue walkthrough</button>
       </div>
     `;
     body.querySelector("#setupDoneBtn").addEventListener("click", () => close(true));
+    body.querySelector("#setupTourBtn").addEventListener("click", () => {
+      close(true);
+      window.MP_TOUR?.start();
+    });
   }
 
   // --- Public API ---
