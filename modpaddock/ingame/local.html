@@ -25,9 +25,9 @@
 .mp-badge.off { background:#3a2a12; color:#fcd34d; }
 .mp-muted { opacity:.7; font-size:12px; }
 .mp-fail-banner { padding:8px 12px; background:#7a2b2b; color:#fff; border-radius:6px; margin:6px; }
-style>
+</style>
 
-iv ng-controller="ModPaddockLocalController as ml" style="display:contents">
+<div ng-controller="ModPaddockLocalController as ml" style="display:contents">
 <div ng-if="ml.state === 'loading'" style="padding:20px;color:#fff">Connecting to ModPaddock...</div>
 
 <div ng-if="ml.state === 'ready'" class="mp-local">
@@ -80,6 +80,6 @@ iv ng-controller="ModPaddockLocalController as ml" style="display:contents">
 
 <div ng-if="ml.state === 'failed'" style="display:contents">
   <div class="mp-fail-banner">ModPaddock is not running, so this is the game's own Mods screen.</div>
---ORIGINAL-->
+<!--ORIGINAL-->
 </div>
-div>
+</div>
