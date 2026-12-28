@@ -1,0 +1,25 @@
+<!--STYLE-->
+<div ng-controller="ModPaddockModsFilterController as mf" style="display:contents">
+<div ng-if="$root.mpLocalActive && !$root.mpLocalFailed" class="mp-side">
+  <div class="mp-title">Filters</div>
+  <div class="mp-label">Search</div>
+  <input type="text" class="mp-input" ng-model="$root.mpLocal.search" placeholder="Name, author or file">
+  <div class="mp-label">Show</div>
+  <select class="mp-select" ng-model="$root.mpLocal.show">
+    <option value="all">All</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option>
+  </select>
+  <div class="mp-label">Sort by</div>
+  <select class="mp-select" ng-model="$root.mpLocal.sort">
+    <option value="name">Name</option><option value="added">Date added</option><option value="author">Author</option>
+  </select>
+  <div class="mp-label">Actions</div>
+  <button type="button" class="mp-btn block" ng-disabled="mf.busy" ng-click="mf.all('enable')">Enable all mods</button>
+  <button type="button" class="mp-btn block danger" ng-disabled="mf.busy" ng-click="mf.all('disable')">
+    {{mf.confirm ? 'Click again to disable all' : 'Disable all mods'}}
+  </button>
+  <div ng-if="mf.note" class="mp-note">{{mf.note}}</div>
+</div>
+<div ng-if="!$root.mpLocalActive || $root.mpLocalFailed" style="display:contents">
+<!--ORIGINAL-->
+</div>
+</div>

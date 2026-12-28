@@ -42,7 +42,7 @@ local function open(job, method, path, body)
   end
   connection:settimeout(0)
   local lines = { method .. " " .. path .. " HTTP/1.1", "Host: 127.0.0.1", "Connection: close" }
-  if method == "POST" then
+  if method ~= "GET" then
     lines[#lines + 1] = "Content-Type: application/json"
     lines[#lines + 1] = "X-MP-Token: " .. (token or "")
     lines[#lines + 1] = "Content-Length: " .. #body
@@ -72,7 +72,7 @@ end
 local function request(id, method, path, body)
   local job = { id = id }
   local sent
-  if method == "POST" and not token then
+  if method ~= "GET" and not token then
     job.next = { method, path, body }
     sent = open(job, "GET", "/")
   else

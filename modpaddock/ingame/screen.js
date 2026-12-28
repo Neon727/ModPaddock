@@ -4,6 +4,30 @@
   window.__mpScreenRegistered = true
   var MP_BASE = "http://127.0.0.1:" + __MPPORT__
 
+  function localState($rootScope) {
+    if (!$rootScope.mpLocal) $rootScope.mpLocal = { search: '', show: 'all', sort: 'name', view: 'mods' }
+    return $rootScope.mpLocal
+  }
+
+  // Requests go through Lua. The prefix keeps each controller's replies apart.
+  function bridge($scope, $timeout, prefix) {
+    var waiting = {}
+    var sequence = 0
+    $scope.$on('ModPaddockReply', function (event, reply) {
+      var handler = waiting[reply.id]
+      delete waiting[reply.id]
+      if (handler) $scope.$evalAsync(function () { handler(reply.status, reply.data) })
+    })
+    return function (method, path, body, done) {
+      var id = prefix + (++sequence)
+      var lua = bngApi.serializeToLua
+      var timer = $timeout(function () { delete waiting[id]; done(0) }, 40000)
+      waiting[id] = function (status, data) { $timeout.cancel(timer); done(status, data) }
+      bngApi.engineLua('extensions.load("modpaddock_repo"); modpaddock_repo.request(' + lua(id) + ',' + lua(method) + ',' +
+        lua(path) + ',' + lua(body ? JSON.stringify(body) : '') + ')')
+    }
+  }
+
   angular.module('beamng.stuff')
 
   .controller('ModPaddockRepoController', ['$scope', '$rootScope', '$timeout', function ($scope, $rootScope, $timeout) {
@@ -119,38 +143,29 @@
 
   .controller('ModPaddockLocalController', ['$scope', '$rootScope', '$timeout', function ($scope, $rootScope, $timeout) {
     var ml = this
-    var waiting = {}
-    var sequence = 0
+    var call = bridge($scope, $timeout, 'l')
+    var prefs = localState($rootScope)
     ml.state = 'loading'
     ml.mods = []
-    ml.search = ''
-    ml.filter = 'all'
+    ml.profiles = []
     ml.status = {}
     ml.error = ''
+    ml.newName = ''
     $rootScope.mpLocalFailed = false
+    $rootScope.mpLocalActive = true
+    $scope.$on('$destroy', function () { $rootScope.mpLocalActive = false })
 
     function fail() { ml.state = 'failed'; $rootScope.mpLocalFailed = true }
 
-    function call(method, path, body, done) {
-      var id = 'l' + (++sequence)
-      var lua = bngApi.serializeToLua
-      var timer = $timeout(function () { delete waiting[id]; done(0) }, 40000)
-      waiting[id] = function (status, data) { $timeout.cancel(timer); done(status, data) }
-      bngApi.engineLua('extensions.load("modpaddock_repo"); modpaddock_repo.request(' + lua(id) + ',' + lua(method) + ',' +
-        lua(path) + ',' + lua(body ? JSON.stringify(body) : '') + ')')
-    }
-
-    $scope.$on('ModPaddockReply', function (event, reply) {
-      var handler = waiting[reply.id]
-      delete waiting[reply.id]
-      if (handler) $scope.$evalAsync(function () { handler(reply.status, reply.data) })
-    })
-
     ml.imgUrl = function (m) {
       var u = m.image_url || ''
-      if (!u) return ''
-      if (u.charAt(0) === '/') return MP_BASE + u
-      return u
+      return u.charAt(0) === '/' ? MP_BASE + u : u
+    }
+
+    function loadProfiles() {
+      call('GET', '/api/profiles', null, function (status, data) {
+        if (status === 200 && data) ml.profiles = data.profiles || []
+      })
     }
 
     ml.refresh = function () {
@@ -164,7 +179,11 @@
         ml.state = 'ready'
         ml.error = ''
       })
+      loadProfiles()
     }
+    $rootScope.mpLocalRefresh = ml.refresh
+
+    ml.show = function (view) { prefs.view = view; ml.note = ''; ml.confirmDelete = null }
 
     ml.action = function (mod, verb) {
       if (!mod || ml.status[mod.filename]) return
@@ -182,24 +201,67 @@
       })
     }
 
-    ml.visible = function () {
-      var q = (ml.search || '').toLowerCase().trim()
-      return ml.mods.filter(function (m) {
-        if (ml.filter === 'enabled' && !m.enabled) return false
-        if (ml.filter === 'disabled' && m.enabled) return false
-        if (!q) return true
-        var hay = ((m.title || '') + ' ' + (m.author || '') + ' ' + (m.filename || '')).toLowerCase()
-        return hay.indexOf(q) !== -1
+    function profileCall(method, path, body, success) {
+      ml.busy = true
+      ml.note = 'Working...'
+      call(method, path, body, function (status, data) {
+        ml.busy = false
+        ml.note = status === 200 ? success : 'Failed: ' + ((data && data.detail) || status || 'no reply')
+        ml.refresh()
       })
     }
 
-    ml.counts = function () {
-      var en = 0
-      ml.mods.forEach(function (m) { if (m.enabled) en++ })
-      return { all: ml.mods.length, enabled: en, disabled: ml.mods.length - en }
+    ml.saveProfile = function () {
+      var name = ml.newName.trim()
+      if (!name || ml.busy) return
+      ml.newName = ''
+      profileCall('POST', '/api/profiles', { name: name }, 'Saved "' + name + '".')
+    }
+
+    ml.applyProfile = function (p) {
+      ml.confirmDelete = null
+      profileCall('POST', '/api/profiles/apply', { name: p.name }, 'Applied "' + p.name + '". Other mods were disabled.')
+    }
+
+    ml.deleteProfile = function (p) {
+      if (ml.confirmDelete !== p.name) { ml.confirmDelete = p.name; return }
+      ml.confirmDelete = null
+      profileCall('DELETE', '/api/profiles/' + encodeURIComponent(p.name), null, 'Deleted "' + p.name + '".')
+    }
+
+    ml.visible = function () {
+      var q = (prefs.search || '').toLowerCase().trim()
+      return ml.mods.filter(function (m) {
+        if (prefs.show === 'enabled' && !m.enabled) return false
+        if (prefs.show === 'disabled' && m.enabled) return false
+        if (!q) return true
+        return ((m.title || '') + ' ' + (m.author || '') + ' ' + (m.filename || '')).toLowerCase().indexOf(q) !== -1
+      }).sort(function (a, b) {
+        if (prefs.sort === 'added') return (b.added || 0) - (a.added || 0)
+        var key = prefs.sort === 'author' ? 'author' : 'title'
+        return String(a[key] || '').localeCompare(String(b[key] || ''))
+      })
     }
 
     ml.refresh()
     $timeout(function () { if (ml.state === 'loading') fail() }, 8000)
+  }])
+
+  .controller('ModPaddockModsFilterController', ['$scope', '$rootScope', '$timeout', function ($scope, $rootScope, $timeout) {
+    var mf = this
+    var call = bridge($scope, $timeout, 'f')
+    localState($rootScope)
+
+    mf.all = function (verb) {
+      if (verb === 'disable' && !mf.confirm) { mf.confirm = true; return }
+      mf.confirm = false
+      mf.busy = true
+      mf.note = 'Working...'
+      call('POST', '/api/' + verb + '-all', {}, function (status, data) {
+        mf.busy = false
+        mf.note = status === 200 && data ? 'Changed ' + data.changed + ' mod(s).' : 'Failed (' + (status || 'no reply') + ')'
+        if ($rootScope.mpLocalRefresh) $rootScope.mpLocalRefresh()
+      })
+    }
   }])
 })()

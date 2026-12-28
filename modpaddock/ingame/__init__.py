@@ -30,6 +30,7 @@ def _sources() -> dict[str, str]:
             "repository.js": (install / SCREEN / "repository.js").read_text(encoding="utf-8-sig"),
             "modmanager.js": (install / MODS / "modmanager.js").read_text(encoding="utf-8-sig"),
             "local.html": (install / MODS / "local.html").read_text(encoding="utf-8-sig"),
+            "mods-filter.html": (install / MODS / "filter.html").read_text(encoding="utf-8-sig"),
         }
     except (OSError, UnicodeDecodeError) as e:
         raise ValueError(f"The game's mod screen files could not be read: {e}") from e
@@ -50,7 +51,8 @@ def _logo_data_uri() -> str:
 
 def _files(port: int) -> dict[str, str]:
     game = _sources()
-    ours = lambda name: (HERE / name).read_text(encoding="utf-8")
+    style = (HERE / "styles.html").read_text(encoding="utf-8")
+    ours = lambda name: (HERE / name).read_text(encoding="utf-8").replace("<!--STYLE-->", style)
     port_str = str(int(port))
 
     screen_html = ours("screen.html").replace("<!--ORIGINAL-->", game["repository.html"])
@@ -58,6 +60,8 @@ def _files(port: int) -> dict[str, str]:
 
     filter_html = ours("filter.html").replace("<!--ORIGINAL-->", game["filter.html"])
     local_html = ours("local.html").replace("<!--ORIGINAL-->", game["local.html"])
+
+    mods_filter = ours("mods-filter.html").replace("<!--ORIGINAL-->", game["mods-filter.html"])
 
     # `screen.js` defines controllers for both screens; the IIFE guard prevents double registration
     # when both repository.js and modmanager.js are loaded on the same page.
@@ -68,6 +72,7 @@ def _files(port: int) -> dict[str, str]:
         SCREEN + "filter.html": filter_html,
         SCREEN + "repository.js": game["repository.js"] + "\n" + screen_js,
         MODS + "local.html": local_html,
+        MODS + "filter.html": mods_filter,
         MODS + "modmanager.js": game["modmanager.js"] + "\n" + screen_js,
         "lua/ge/extensions/modpaddock/repo.lua": ours("repo.lua").replace("__PORT__", port_str),
         "scripts/modScript.lua": (

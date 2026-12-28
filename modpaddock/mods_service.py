@@ -718,6 +718,7 @@ def scan_installed() -> list[dict]:
                 "repo_id": meta.get("repo_id"),
                 "unique_id": unique_id,
                 "installed_at": meta.get("installed_at"),
+                "added": path.stat().st_mtime,
                 "safety": _dangerous_files(path),
                 "has_model": _has_model(_zip_contents(path)[1]),
             })

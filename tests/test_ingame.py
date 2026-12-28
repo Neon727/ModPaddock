@@ -7,7 +7,7 @@ from modpaddock import ingame, state
 GAME = {"repository.html": "<div>GAME SCREEN</div>", "filter.html": "<div>GAME FILTER</div>",
         "repository.js": "angular.module('beamng.stuff')\n.value('x', 1)"}
 
-MODS = {"local.html": "<div>GAME MODS</div>",
+MODS = {"local.html": "<div>GAME MODS</div>", "filter.html": "<div>GAME MODS FILTER</div>",
         "modmanager.js": "angular.module('beamng.stuff')\n.controller('ModManagerController', function () {})"}
 
 
@@ -39,6 +39,8 @@ def test_setting_builds_and_removes_the_mod(game):
             assert "ORIGINAL" not in zf.read("ui/modules/" + name).decode()
         assert "GAME FILTER" in zf.read("ui/modules/repository/filter.html").decode()
         assert "GAME MODS" in zf.read("ui/modules/modmanager/local.html").decode()
+        assert "GAME MODS FILTER" in zf.read("ui/modules/modmanager/filter.html").decode()
+        assert "STYLE" not in zf.read("ui/modules/modmanager/local.html").decode()
         assert "local PORT = 8765" in zf.read("lua/ge/extensions/modpaddock/repo.lua").decode()
     assert client.get("/api/settings").json()["replace_repo"] is True
     client.post("/api/settings", json={"replace_repo": False})
@@ -65,7 +67,7 @@ def test_unknown_game_is_refused(env):
 
 
 def test_screen_templates_are_well_formed():
-    for name in ("screen.html", "filter.html", "local.html"):
+    for name in ("screen.html", "filter.html", "local.html", "mods-filter.html", "styles.html"):
         text = (ingame.HERE / name).read_text(encoding="utf-8")
         for tag in ("div", "style"):
             assert text.count(f"<{tag}") == text.count(f"</{tag}>"), f"{name}: <{tag}>"
