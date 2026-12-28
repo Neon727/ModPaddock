@@ -1,6 +1,29 @@
 -- Talks to ModPaddock on this computer without blocking the game.
 local M = {}
-local socket = require("socket")
+local socket
+for _, name in ipairs({
+  "libs/luasocket/socket.socket",
+  "socket.socket",
+  "socket",
+}) do
+  local ok, mod = pcall(require, name)
+  if ok and mod then
+    socket = mod
+    break
+  end
+end
+
+if not socket then
+  print("[ModPaddock] luasocket not available")
+  return {
+    request = function(id)
+      if guihooks and guihooks.trigger then
+        guihooks.trigger("ModPaddockReply", { id = id, status = 0 })
+      end
+    end,
+    onUpdate = function() end,
+  }
+end
 local PORT = __PORT__
 local pending = {}
 local token
