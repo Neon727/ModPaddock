@@ -454,6 +454,7 @@ def _norm_text(s: str) -> str:
 def api_browse(
     query: str = "",
     category: str = "",
+    author: str = "",
     sort: str = "newest",
     page: int = 1,
     limit: int = 24,
@@ -463,6 +464,7 @@ def api_browse(
     limit = max(1, min(50, limit))
     query = query.strip()
     category = category.strip() or None
+    author = author.strip()
     client = get_client()
 
     try:
@@ -501,6 +503,13 @@ def api_browse(
                 cat_l = category.lower()
                 mods = [m for m in mods if (getattr(m, "category", "") or "").lower() == cat_l]
 
+            if author:
+                auth_l = author.lower()
+                mods = [m for m in mods if auth_l in (getattr(m, "author", "") or "").lower()]
+
+            if hide_automation and (category or "").lower() != "automation":
+                mods = [m for m in mods if (getattr(m, "category", "") or "").lower() != "automation"]
+
             if sort == "downloads":
                 mods.sort(key=lambda m: getattr(m, "downloads", 0) or 0, reverse=True)
             else:
@@ -524,6 +533,7 @@ def api_browse(
                 limit=limit,
                 category=category,
                 exclude_category=exclude,
+                author=author or None,
                 sort=sort,
             )
             total = resp.total
@@ -678,6 +688,7 @@ def api_shutdown(_=Depends(require_token)):
 
     threading.Thread(target=_shutdown, daemon=True).start()
     return {"ok": True}
+
 @app.post("/api/detect")
 def api_detect(_=Depends(require_token)):
     return svc.detect_and_configure()

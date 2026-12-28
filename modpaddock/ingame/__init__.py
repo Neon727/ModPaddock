@@ -1,7 +1,7 @@
-"""Build the mod that puts ModPaddock in the game's Repository screen.
+"""Build the mod that puts ModPaddock in the game's Repository and Mods screens.
 
 It is generated on this computer from the installed game's own files, so the
-original screen travels with it as the fallback and no game files are shipped.
+original screens travel with it as the fallback and no game files are shipped.
 """
 import hashlib
 import os
@@ -14,7 +14,9 @@ from ..state import load_state
 NAME = "modpaddock_ingame.zip"
 HERE = Path(__file__).parent
 SCREEN = "ui/modules/repository/"
+MODS = "ui/modules/modmanager/"
 MARKER = "angular.module('beamng.stuff')"
+MODS_MARKER = "ModManagerController"
 
 
 def _sources() -> dict[str, str]:
@@ -22,23 +24,52 @@ def _sources() -> dict[str, str]:
     if not install:
         raise ValueError("Game install folder not found. Set it first")
     try:
-        sources = {n: (install / SCREEN / n).read_text(encoding="utf-8-sig")
-                   for n in ("repository.html", "filter.html", "repository.js")}
+        sources = {
+            "repository.html": (install / SCREEN / "repository.html").read_text(encoding="utf-8-sig"),
+            "filter.html": (install / SCREEN / "filter.html").read_text(encoding="utf-8-sig"),
+            "repository.js": (install / SCREEN / "repository.js").read_text(encoding="utf-8-sig"),
+            "modmanager.js": (install / MODS / "modmanager.js").read_text(encoding="utf-8-sig"),
+            "local.html": (install / MODS / "local.html").read_text(encoding="utf-8-sig"),
+        }
     except (OSError, UnicodeDecodeError) as e:
-        raise ValueError(f"The game's Repository files could not be read: {e}") from e
+        raise ValueError(f"The game's mod screen files could not be read: {e}") from e
     if MARKER not in sources["repository.js"]:
         raise ValueError("The game's Repository screen has changed, so it cannot be replaced safely")
+    if MODS_MARKER not in sources["modmanager.js"]:
+        raise ValueError("The game's Mod Manager screen has changed, so it cannot be replaced safely")
     return sources
+
+
+def _logo_data_uri() -> str:
+    import base64
+    logo = Path(__file__).resolve().parent.parent / "assets" / "modpaddock.png"
+    if logo.is_file():
+        return "data:image/png;base64," + base64.b64encode(logo.read_bytes()).decode("ascii")
+    return ""
 
 
 def _files(port: int) -> dict[str, str]:
     game = _sources()
     ours = lambda name: (HERE / name).read_text(encoding="utf-8")
+    port_str = str(int(port))
+
+    screen_html = ours("screen.html").replace("<!--ORIGINAL-->", game["repository.html"])
+    screen_html = screen_html.replace("__LOGO__", _logo_data_uri())
+
+    filter_html = ours("filter.html").replace("<!--ORIGINAL-->", game["filter.html"])
+    local_html = ours("local.html").replace("<!--ORIGINAL-->", game["local.html"])
+
+    # `screen.js` defines controllers for both screens; the IIFE guard prevents double registration
+    # when both repository.js and modmanager.js are loaded on the same page.
+    screen_js = ours("screen.js").replace("__MPPORT__", port_str)
+
     return {
-        SCREEN + "repository.html": ours("screen.html").replace("<!--ORIGINAL-->", game["repository.html"]),
-        SCREEN + "filter.html": f'<div ng-if="$root.mpRepoFailed" style="display:contents">\n{game["filter.html"]}\n</div>\n',
-        SCREEN + "repository.js": game["repository.js"] + ours("screen.js"),
-        "lua/ge/extensions/modpaddock/repo.lua": ours("repo.lua").replace("__PORT__", str(int(port))),
+        SCREEN + "repository.html": screen_html,
+        SCREEN + "filter.html": filter_html,
+        SCREEN + "repository.js": game["repository.js"] + "\n" + screen_js,
+        MODS + "local.html": local_html,
+        MODS + "modmanager.js": game["modmanager.js"] + "\n" + screen_js,
+        "lua/ge/extensions/modpaddock/repo.lua": ours("repo.lua").replace("__PORT__", port_str),
     }
 
 
@@ -49,7 +80,6 @@ def _existing() -> list[Path]:
 
 
 def remove() -> None:
-    # Only ever our own generated file.
     for path in _existing():
         path.unlink()
 
@@ -82,7 +112,6 @@ def refresh(port: int = 8765) -> None:
     """After a game update, rebuild from the new files, or remove the mod if unsafe."""
     if not load_state().get("replace_repo"):
         return
-    # Leave it alone if the user has disabled it.
     if _existing() and _existing()[0].parent != svc._mods_root_and_disabled(load_state())[0]:
         return
     try:

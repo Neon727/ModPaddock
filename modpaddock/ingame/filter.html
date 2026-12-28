@@ -1,0 +1,64 @@
+<style>
+.mp-filter-pane { height:100%; overflow:auto; padding:12px; box-sizing:border-box; color:#e6edf3; }
+.mp-label { font-size:11px; opacity:.65; margin-bottom:4px; letter-spacing:1px; text-transform:uppercase; }
+.mp-input { width:100%; padding:6px 8px; box-sizing:border-box; background:#232734; color:#e6edf3; border:1px solid #3a4152; border-radius:6px; font-size:13px; outline:none; }
+.mp-input:focus { border-color:#f0c040; }
+.mp-btn { background:#2a2f3d; color:#e6edf3; border:1px solid #3a4152; border-radius:6px; padding:6px 12px; font-size:12px; font-weight:600; cursor:pointer; }
+.mp-btn:hover:not(:disabled) { background:#343b4c; border-color:#f0c040; }
+.mp-btn.small { padding:4px 9px; font-size:11px; }
+.mp-btn.primary { background:#f0c040; color:#14161e; border-color:transparent; }
+.mp-check { display:flex; align-items:center; gap:8px; padding:6px 0; cursor:pointer; font-size:13px; }
+.mp-check input { accent-color:#f0c040; }
+.mp-cat-btn { width:100%; text-align:left; display:flex; justify-content:space-between; align-items:center; }
+.mp-cat-list { position:absolute; left:0; right:0; top:100%; z-index:50; margin-top:2px; background:#232734; border:1px solid #3a4152; border-radius:6px; max-height:220px; overflow:auto; }
+.mp-cat-item { padding:6px 10px; cursor:pointer; font-size:13px; }
+.mp-cat-item:hover, .mp-cat-item.sel { background:#2f3547; }
+style>
+
+iv ng-controller="ModPaddockFilterController as mf" style="display:contents">
+
+<!-- Custom ModPaddock filters only while the Repository content is active -->
+<div ng-if="$root.mpRepoActive && !$root.mpRepoFailed" class="mp-filter-pane">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <b style="color:#f0c040;font-size:13px">Filters</b>
+    <button type="button" class="mp-btn small" ng-click="mf.reset()">Reset</button>
+  </div>
+
+  <div style="margin-bottom:12px">
+    <div class="mp-label">Category</div>
+    <div style="position:relative">
+      <button type="button" class="mp-btn mp-cat-btn" ng-click="mf.openCat = !mf.openCat">
+        <span>{{$root.mpFilters.category || 'All categories'}}</span>
+        <span style="opacity:.6">▾</span>
+      </button>
+      <div ng-if="mf.openCat" class="mp-cat-list">
+        <div class="mp-cat-item" ng-class="{sel: !$root.mpFilters.category}" ng-click="mf.pick('')">All categories</div>
+        <div class="mp-cat-item" ng-class="{sel: $root.mpFilters.category === c.category}"
+             ng-repeat="c in mf.categories track by c.category" ng-click="mf.pick(c.category)">
+          {{c.category}} ({{c.count}})
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-bottom:12px">
+    <div class="mp-label">Author</div>
+    <input type="text" class="mp-input" ng-model="$root.mpFilters.author"
+           ng-model-options="{debounce: 400}" ng-change="mf.apply()" placeholder="Author name">
+  </div>
+
+  <label class="mp-check">
+    <input type="checkbox" ng-model="$root.mpFilters.hideAutomation" ng-change="mf.apply()">
+    <span>Hide automation</span>
+  </label>
+
+  <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12);font-size:12px;opacity:.7">
+    {{mf.total}} mod{{mf.total === 1 ? '' : 's'}} match
+  </div>
+</div>
+
+<!-- Every other tab (Mods / Automation), or Repository when ModPaddock failed: the game's own filter -->
+<div ng-if="!$root.mpRepoActive || $root.mpRepoFailed" style="display:contents">
+--ORIGINAL-->
+</div>
+div>

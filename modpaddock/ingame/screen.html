@@ -1,0 +1,39 @@
+<div ng-controller="ModPaddockRepoController as mp" style="display:contents">
+  <div ng-if="mp.state === 'loading'" style="padding:20px;color:#fff">Connecting to ModPaddock...</div>
+  <div ng-if="mp.state === 'ready'" style="height:100%;overflow:auto;padding:12px;box-sizing:border-box;color:#fff;background:rgba(20,22,30,.92)">
+    <form ng-submit="mp.load(1)" style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+      <b style="color:#f0c040">ModPaddock</b>
+      <input type="text" ng-model="mp.query" placeholder="Search mods" style="flex:1;padding:6px;color:#000">
+      <select ng-model="mp.sort" ng-change="mp.load(1)" style="padding:6px;color:#000">
+        <option value="newest">Newest</option><option value="downloads">Most downloaded</option>
+      </select>
+      <button type="submit" style="padding:6px 14px;color:#000">Search</button>
+    </form>
+    <div ng-if="mp.message" style="margin:8px 0">{{mp.message}}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px">
+      <div ng-repeat="mod in mp.mods track by mod.id" style="width:200px;background:#232734;border-radius:8px;padding:8px">
+        <div style="position:relative;width:100%;height:110px;background:linear-gradient(135deg,#232734,#161a22);border-radius:4px;overflow:hidden;display:flex;align-items:center;justify-content:center">
+        <span style="position:absolute;color:#f0c040;font-size:36px;font-weight:bold;opacity:.55">{{mod.title.charAt(0).toUpperCase()}}</span>
+        <img ng-if="mod.image_url" ng-src="{{mod.image_url}}"
+             style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"
+             onerror="this.style.display='none'">
+      </div>
+        <div style="font-weight:bold;margin:6px 0 2px">{{mod.title}}</div>
+        <div style="opacity:.7;font-size:12px">by {{mod.author}}</div>
+        <div ng-if="mp.status[mod.id]" style="margin-top:6px;font-size:12px">{{mp.status[mod.id]}}</div>
+        <button ng-if="!mp.status[mod.id]" ng-disabled="mp.installed[mod.id]" ng-click="mp.install(mod)" style="margin-top:6px;color:#000">
+          {{mp.installed[mod.id] ? 'Installed' : 'Install'}}
+        </button>
+      </div>
+    </div>
+    <div style="margin-top:12px">
+      <button ng-click="mp.load(mp.page - 1)" ng-disabled="mp.page === 1" style="color:#000">Previous</button>
+      <span style="margin:0 10px">Page {{mp.page}}</span>
+      <button ng-click="mp.load(mp.page + 1)" ng-disabled="mp.mods.length < 24">Next</button>
+    </div>
+  </div>
+  <div ng-if="mp.state === 'failed'" style="display:contents">
+    <div style="padding:8px 12px;background:#7a2b2b;color:#fff">ModPaddock could not load, so this is the game's own Repository. Check that ModPaddock is running.</div>
+<!--ORIGINAL-->
+  </div>
+</div>

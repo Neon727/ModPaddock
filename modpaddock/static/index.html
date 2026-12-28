@@ -674,6 +674,10 @@
               <input type="checkbox" id="setInApps">
               <span>Show "ModPaddock" in Windows Start Menu / system app search</span>
             </label>
+            <label class="check-pill muted">
+              <input type="checkbox" id="setReplaceRepo">
+              <span>Replace the in-game Repository (may break with game updates, use at your own risk)</span>
+            </label>
           </div>
         </div>
 
@@ -1797,6 +1801,7 @@ async function loadSettings() {
 
     const inAppsEl = document.getElementById("setInApps");
     if (inAppsEl) inAppsEl.checked = Boolean(s.in_apps);
+    document.getElementById("setReplaceRepo").checked = Boolean(s.replace_repo);
 
     document.getElementById("settingsInfo").textContent = s.game_dir
       ? `Detected game dir: ${s.game_dir}`
@@ -1833,6 +1838,7 @@ async function saveSettings() {
         },
         auto_start: document.getElementById("setAutoStart").checked,
         in_apps: document.getElementById("setInApps").checked,
+        replace_repo: document.getElementById("setReplaceRepo").checked,
       },
     });
 
