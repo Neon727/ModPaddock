@@ -44,7 +44,7 @@ except Exception:
 
 DANGEROUS_EXT = {
     ".exe", ".dll", ".bat", ".cmd", ".ps1", ".sh", ".so", ".dylib",
-    ".scr", ".msi", ".vbs", ".js", ".py",
+    ".scr", ".msi", ".vbs", ".py",
 }
 
 _zip_cache_lock = threading.Lock()
