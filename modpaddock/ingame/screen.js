@@ -9,6 +9,14 @@
     return $rootScope.mpLocal
   }
 
+  function syncGame(mods) {
+    var list = mods.filter(function (m) { return m.db_path })
+      .map(function (m) { return { path: m.db_path, enabled: m.enabled } })
+    if (!list.length) return
+    bngApi.engineLua('extensions.load("modpaddock_repo"); modpaddock_repo.sync(' +
+      bngApi.serializeToLua(JSON.stringify(list)) + ')')
+  }
+
   // Requests go through Lua. The prefix keeps each controller's replies apart.
   function bridge($scope, $timeout, prefix) {
     var waiting = {}
@@ -176,6 +184,7 @@
           return
         }
         ml.mods = data.items || []
+        syncGame(ml.mods)
         ml.state = 'ready'
         ml.error = ''
       })

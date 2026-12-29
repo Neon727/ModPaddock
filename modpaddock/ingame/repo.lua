@@ -105,6 +105,21 @@ local function onUpdate()
   end
 end
 
+-- Make the running game match ModPaddock, or it would write its old state back.
+local function sync(text)
+  local ok, list = pcall(jsonDecode, text)
+  if not ok or type(list) ~= "table" or not core_modmanager then return end
+  local wanted = {}
+  for _, item in ipairs(list) do wanted[item.path:lower()] = item.enabled end
+  for name, mod in pairs(core_modmanager.getMods() or {}) do
+    local want = mod.fullpath and wanted[mod.fullpath:lower()]
+    if want ~= nil and want ~= (mod.active ~= false) then
+      if want then core_modmanager.activateMod(name) else core_modmanager.deactivateMod(name) end
+    end
+  end
+end
+
+M.sync = sync
 M.request = request
 M.onUpdate = onUpdate
 return M

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
-from . import gameassets, jbeam, materials, modinfo, trash
+from . import gameassets, jbeam, materials, moddb, modinfo, trash
 from .api_client import get_client
 from .state import (
     app_data_dir,
@@ -663,6 +663,7 @@ def scan_installed() -> list[dict]:
     installed_state = state.get("installed", {}) or {}
     entries: list[dict] = []
     refreshed: dict[str, dict] = {}
+    db = moddb.read(mods_root) if mods_root else {}
 
     def add_dir(subdir: str, base_dir: Path, enabled: bool):
         if not base_dir.exists():
@@ -704,10 +705,15 @@ def scan_installed() -> list[dict]:
             except OSError:
                 size_bytes = 0
 
+            # A file in the mods folder is off if the game's db.json says so.
+            relative = path.relative_to(mods_root).as_posix() if enabled else None
+            known = relative is not None and relative.lower() in db
+
             entries.append({
+                "db_path": f"/mods/{relative}" if known else None,
                 "filename": filename,
                 "subdir": subdir,
-                "enabled": enabled,
+                "enabled": enabled and db.get((relative or "").lower(), True),
                 "path": str(path),
                 "size_bytes": size_bytes,
                 "title": title,
@@ -817,6 +823,7 @@ def enable_mod(filename: str) -> None:
     if not src:
         raise FileNotFoundError(filename)
     if enabled:
+        moddb.set_active(mods_root, src.relative_to(mods_root).as_posix(), True)
         return
 
     # Put back into original subdir if known (from installed.json or disabled path)
@@ -828,6 +835,7 @@ def enable_mod(filename: str) -> None:
     if dest.exists():
         _trash_file(dest)
     shutil.move(str(src), str(dest))
+    moddb.set_active(mods_root, dest.relative_to(mods_root).as_posix(), True)
     append_history({"action": "enable", "filename": filename, "subdir": target_sub})
 
 
@@ -842,6 +850,11 @@ def disable_mod(filename: str) -> None:
     if not src:
         raise FileNotFoundError(filename)
     if not enabled:
+        return
+
+    # The game's own way: flip its active flag and leave the file where it is.
+    if moddb.set_active(mods_root, src.relative_to(mods_root).as_posix(), False):
+        append_history({"action": "disable", "filename": filename, "subdir": subdir or ""})
         return
 
     target_dir = (disabled / subdir) if subdir else disabled
