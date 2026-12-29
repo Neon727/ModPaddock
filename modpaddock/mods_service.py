@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import shutil
 import sys
@@ -1039,6 +1040,20 @@ def update_mod(filename: str, job: dict) -> dict:
     })
     job.update({"progress": 100.0, "message": "Updated"})
     return {"filename": new_filename, "title": mod.title, "version": mod.details.current_version_name}
+
+
+def update_all(job: dict) -> None:
+    outdated = [m for m in check_updates() if m.get("outdated")]
+    failed = []
+    for number, mod in enumerate(outdated, 1):
+        job["message"] = f"Updating {number} of {len(outdated)}: {mod['title']}"
+        try:
+            update_mod(mod["filename"], {})
+        except Exception as e:
+            logging.warning("Update failed for %s: %s", mod["filename"], e)
+            failed.append(mod["title"])
+    job["message"] = f"Updated {len(outdated) - len(failed)} of {len(outdated)}." + (
+        f" Failed: {', '.join(failed)}" if failed else "")
 
 
 def check_updates() -> list[dict]:

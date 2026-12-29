@@ -26,7 +26,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-from . import dependencies, desktop_entry, ingame, startup, trash, troubleshoot
+from . import dependencies, desktop_entry, ingame, moddb, startup, trash, troubleshoot
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
@@ -203,6 +203,41 @@ def api_install(body: InstallBody, _=Depends(require_token)):
 def api_update(body: FilenameBody, _=Depends(require_token)):
     job_id = start_job(lambda job: svc.update_mod(body.filename, job))
     return {"job_id": job_id}
+
+
+_update_all_job: Optional[str] = None
+
+
+@app.post("/api/update-all")
+def api_update_all(_=Depends(require_token)):
+    global _update_all_job
+    # A second click follows the run already in progress.
+    if JOBS.get(_update_all_job, {}).get("status") != "running":
+        def run(job):
+            svc.update_all(job)
+        _update_all_job = start_job(run)
+    return {"job_id": _update_all_job}
+
+
+class BackupBody(BaseModel):
+    name: str
+
+
+@app.get("/api/db-backups")
+def api_db_backups():
+    return {"items": moddb.list_backups()}
+
+
+@app.post("/api/db-backups/restore")
+def api_db_restore(body: BackupBody, _=Depends(require_token)):
+    mods_root, _disabled = svc._mods_root_and_disabled(load_state())
+    if not mods_root:
+        raise HTTPException(400, "BeamNG mods folder not configured")
+    try:
+        moddb.restore(mods_root, body.name)
+    except Exception as e:
+        raise _api_error(e)
+    return {"ok": True}
 
 
 @app.get("/api/jobs/{job_id}")

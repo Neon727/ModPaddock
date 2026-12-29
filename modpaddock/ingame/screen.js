@@ -261,6 +261,30 @@
     var call = bridge($scope, $timeout, 'f')
     localState($rootScope)
 
+    function follow(job) {
+      call('GET', '/api/jobs/' + job, null, function (status, data) {
+        if (status === 200 && data && data.status === 'running') {
+          mf.note = data.message
+          $timeout(function () { follow(job) }, 1000)
+          return
+        }
+        mf.busy = false
+        mf.note = data && data.status === 'done' ? data.message : 'Update failed. Check ModPaddock.'
+        if ($rootScope.mpLocalRefresh) $rootScope.mpLocalRefresh()
+      })
+    }
+
+    mf.updateAll = function () {
+      mf.confirm = false
+      mf.busy = true
+      mf.note = 'Checking for updates...'
+      call('POST', '/api/update-all', {}, function (status, data) {
+        if (status === 200 && data) return follow(data.job_id)
+        mf.busy = false
+        mf.note = 'Failed (' + (status || 'no reply') + ')'
+      })
+    }
+
     mf.all = function (verb) {
       if (verb === 'disable' && !mf.confirm) { mf.confirm = true; return }
       mf.confirm = false

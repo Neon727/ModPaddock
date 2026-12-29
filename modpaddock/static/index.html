@@ -684,6 +684,11 @@
         <div class="toolbar">
           <button class="btn" type="button" id="detectBtn">Auto-detect game folder</button>
           <button class="btn" type="button" id="setupWizardBtn">Run setup wizard</button>
+          <div class="field" style="width:100%">
+            <label for="dbBackupSelect">Backups of the game's db.json (which mods are enabled)</label>
+            <select id="dbBackupSelect"></select>
+            <button class="btn" type="button" id="dbRestoreBtn" disabled>Restore backup</button>
+          </div>
           <button class="btn" type="button" onclick="window.MP_TOUR?.start()">Show walkthrough</button>
           <button class="btn primary" type="button" id="settingsSaveBtn">Save settings</button>
           <button class="btn" type="button" id="exportBtn">Export backup JSON</button>
@@ -1012,7 +1017,10 @@ function switchView(view) {
   if (view === "profiles") { loadInstalled(); loadProfiles(); }
   if (view === "trash") loadTrash();
   if (view === "troubleshoot") window.MP_TROUBLE?.load();
-  if (view === "settings") loadSettings();
+  if (view === "settings") {
+    loadSettings();
+    loadBackups().catch(e => console.warn("backups:", e.message));
+  }
 }
 
 function updateCountsFooter() {
@@ -1403,7 +1411,7 @@ function renderUpdates() {
     root.innerHTML = `<div class="empty">All linked mods are up to date (${linked.length} checked).</div>`;
     return;
   }
-  root.innerHTML = outdated.map(m => `
+  root.innerHTML = `<div class="toolbar"><button class="btn primary" type="button" id="updateAllBtn">Update all (${outdated.length})</button><span class="muted" id="updateAllStatus"></span></div>` + outdated.map(m => `
     <div class="row">
       <div class="grow">
         <div style="font-weight:700">${esc(m.title)}</div>
@@ -1415,6 +1423,51 @@ function renderUpdates() {
     </div>
   `).join("");
 }
+
+// ---------- Update all and db.json backups ----------
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("#updateAllBtn");
+  if (!btn) return;
+  btn.disabled = true;
+  try {
+    const { job_id } = await api("/api/update-all", { method: "POST", body: {} });
+    let job;
+    do {
+      await new Promise(r => setTimeout(r, 1000));
+      job = await api(`/api/jobs/${job_id}`);
+      const status = document.getElementById("updateAllStatus");
+      if (status) status.textContent = job.message;
+    } while (job.status === "running");
+    toast(job.status === "done" ? job.message : "Update failed: " + job.error, job.status === "done" ? "ok" : "error");
+  } catch (err) {
+    toast("Update failed: " + err.message, "error");
+  }
+  await loadInstalled();
+  await loadUpdates();
+});
+
+async function loadBackups() {
+  const select = document.getElementById("dbBackupSelect");
+  const items = (await api("/api/db-backups")).items || [];
+  // Names look like db-YYYYMMDD-HHMMSS-ffffff.json
+  select.replaceChildren(...items.map(n => new Option(
+    `${n.slice(3, 7)}-${n.slice(7, 9)}-${n.slice(9, 11)} ${n.slice(12, 14)}:${n.slice(14, 16)}:${n.slice(16, 18)}`, n)));
+  if (!items.length) select.add(new Option("No backups yet", ""));
+  document.getElementById("dbRestoreBtn").disabled = !items.length;
+}
+
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest("#dbRestoreBtn")) return;
+  if (!confirm("Close BeamNG first. Restore which mods are enabled from this backup?")) return;
+  try {
+    await api("/api/db-backups/restore", { method: "POST", body: { name: document.getElementById("dbBackupSelect").value } });
+    toast("Restored db.json", "ok");
+  } catch (err) {
+    toast("Restore failed: " + err.message, "error");
+  }
+  await loadBackups();
+  await loadInstalled();
+});
 
 // ---------- Conflicts ----------
 async function loadConflicts() {

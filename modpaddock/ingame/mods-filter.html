@@ -17,6 +17,7 @@
   <button type="button" class="mp-btn block danger" ng-disabled="mf.busy" ng-click="mf.all('disable')">
     {{mf.confirm ? 'Click again to disable all' : 'Disable all mods'}}
   </button>
+  <button type="button" class="mp-btn block" ng-disabled="mf.busy" ng-click="mf.updateAll()">Update all mods</button>
   <div ng-if="mf.note" class="mp-note">{{mf.note}}</div>
 </div>
 <div ng-if="!$root.mpLocalActive || $root.mpLocalFailed" style="display:contents">
