@@ -25,4 +25,4 @@ build-backend = "setuptools.build_meta"
 include = ["modpaddock*"]
 
 [tool.setuptools.package-data]
-modpaddock = ["static/*", "static/vendor/*", "assets/*"]
+modpaddock = ["static/*", "static/vendor/*", "assets/*", "ingame/*"]
