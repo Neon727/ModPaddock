@@ -26,7 +26,7 @@ from . import mods_service as svc
 from .api_client import get_client, reset_client
 from .mods_service import Categories
 from .state import load_state, mutate_state, read_history
-from . import dependencies, desktop_entry, ingame, moddb, startup, trash, troubleshoot
+from . import dependencies, desktop_entry, ingame, logcheck, moddb, startup, trash, troubleshoot
 TOKEN = secrets.token_urlsafe(24)
 JOBS: dict[str, dict] = {}
 
@@ -238,6 +238,23 @@ def api_db_restore(body: BackupBody, _=Depends(require_token)):
     except Exception as e:
         raise _api_error(e)
     return {"ok": True}
+
+
+@app.get("/api/log-check")
+def api_log_check():
+    try:
+        return logcheck.check()
+    except Exception as e:
+        raise _api_error(e)
+
+
+@app.get("/api/thumb-data")
+def api_thumb_data(filename: str):
+    # BeamNG blocks images from local addresses, so the in-game screen asks for text.
+    try:
+        return {"data": svc.thumbnail_data_uri(filename)}
+    except Exception as e:
+        raise _api_error(e)
 
 
 @app.get("/api/jobs/{job_id}")

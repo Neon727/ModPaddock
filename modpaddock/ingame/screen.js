@@ -165,9 +165,18 @@
 
     function fail() { ml.state = 'failed'; $rootScope.mpLocalFailed = true }
 
+    // BeamNG blocks local image addresses, so fetch those pictures through Lua.
+    var thumbs = {}
     ml.imgUrl = function (m) {
       var u = m.image_url || ''
-      return u.charAt(0) === '/' ? MP_BASE + u : u
+      if (u.charAt(0) !== '/') return u
+      if (thumbs[u] === undefined) {
+        thumbs[u] = ''
+        call('GET', '/api/thumb-data?filename=' + encodeURIComponent(m.filename), null, function (status, data) {
+          if (status === 200 && data) thumbs[u] = data.data
+        })
+      }
+      return thumbs[u]
     }
 
     function loadProfiles() {

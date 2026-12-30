@@ -75,12 +75,9 @@ def _files(port: int) -> dict[str, str]:
         MODS + "filter.html": mods_filter,
         MODS + "modmanager.js": game["modmanager.js"] + "\n" + screen_js,
         "lua/ge/extensions/modpaddock/repo.lua": ours("repo.lua").replace("__PORT__", port_str),
-        "scripts/modScript.lua": (
-            'local ok, err = pcall(function()\n'
-            '  extensions.load("modpaddock_repo")\n'
-            '  if setExtensionUnloadMode then setExtensionUnloadMode("modpaddock_repo", "manual") end\n'
-            'end)\n'
-            'if not ok then print("[ModPaddock] modScript: " .. tostring(err)) end\n'
+        "scripts/modpaddock/modScript.lua": (
+            'extensions.load("modpaddock_repo")\n'
+            'setExtensionUnloadMode("modpaddock_repo", "manual")\n'
         ),
     }
 

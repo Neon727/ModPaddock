@@ -604,6 +604,10 @@
 
       <section class="view" id="view-troubleshoot">
         <div id="troubleBody" style="max-width:720px;margin:0 auto"></div>
+        <div style="max-width:720px;margin:24px auto 0">
+          <button class="btn" type="button" id="logCheckBtn">Check the game log for mod errors</button>
+          <div id="logResults"></div>
+        </div>
       </section>
 
       <section class="view" id="view-trash">
@@ -1467,6 +1471,22 @@ document.addEventListener("click", async (e) => {
   }
   await loadBackups();
   await loadInstalled();
+});
+
+// ---------- Game log ----------
+document.getElementById("logCheckBtn").addEventListener("click", async () => {
+  const root = document.getElementById("logResults");
+  root.textContent = "Reading beamng.log...";
+  try {
+    const data = await api("/api/log-check");
+    const list = lines => `<div class="muted" style="font-size:.82rem">${lines.map(esc).join("<br>")}</div>`;
+    root.innerHTML = (data.mods.length
+      ? data.mods.map(m => `<div class="row"><div class="grow"><b>${esc(m.title)}</b> <span class="muted">${esc(m.filename)}</span>${list(m.errors.slice(0, 5))}</div></div>`).join("")
+      : `<p>No errors in the last session point to one of your mods.</p>`)
+      + (data.other.length ? `<details><summary>Errors not matched to a mod (${data.other.length})</summary>${list(data.other)}</details>` : "");
+  } catch (e) {
+    root.textContent = e.message;
+  }
 });
 
 // ---------- Conflicts ----------

@@ -1,3 +1,5 @@
+import base64
+import io
 import json
 import logging
 import os
@@ -8,6 +10,8 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
+
+from PIL import Image
 
 from . import gameassets, jbeam, materials, moddb, modinfo, trash
 from .api_client import get_client
@@ -892,6 +896,15 @@ def read_thumbnail(filename: str) -> tuple[bytes, str]:
         if zf.getinfo(name).file_size > modinfo.MAX_IMAGE:
             raise FileNotFoundError(filename)
         return zf.read(name), modinfo.IMAGE_TYPES[Path(name).suffix.lower()]
+
+
+def thumbnail_data_uri(filename: str) -> str:
+    data, _type = read_thumbnail(filename)
+    image = Image.open(io.BytesIO(data))
+    image.thumbnail((320, 200))
+    out = io.BytesIO()
+    image.convert("RGB").save(out, "JPEG", quality=80)
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
 
 def is_taken(filename: str) -> bool:
